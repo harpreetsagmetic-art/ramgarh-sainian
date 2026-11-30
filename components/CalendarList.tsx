@@ -11,10 +11,11 @@ type Filter = "all" | Kind;
 const filters: { id: Filter; label: { pa: string; en: string } }[] = [
   { id: "all", label: x.filterAll },
   { id: "gurpurab", label: x.kindGurpurab },
-    { id: "festival", label: x.kindFestival },
+  { id: "festival", label: x.kindFestival },
   { id: "sangrand", label: x.kindSangrand },
   { id: "puranmashi", label: x.kindPuranmashi },
   { id: "massia", label: x.kindMassia },
+  { id: "dasvi", label: x.kindDasvi },
   { id: "historical", label: x.kindHistorical },
 ];
 

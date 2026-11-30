@@ -21,6 +21,7 @@ type YearRec = {
   events: EventRec[];
   massia: string[];
   purnmashi: string[];
+  dasvi?: string[];
   lunarStatus: Status;
 };
 type Data = { generatedAt: string; packageName: string; packageVersion: string; years: Record<string, YearRec> };
@@ -98,10 +99,11 @@ for (const y of years) {
     });
   }
 
-  // Massia aur Puranmashi (mahine ka naam wahi jo us din chal raha ho)
-  for (const [list, type, en, pa] of [
-    [y.massia, "massia", "Massia", "ਮੱਸਿਆ"],
-    [y.purnmashi, "puranmashi", "Puranmashi", "ਪੂਰਨਮਾਸ਼ੀ"],
+  // Massia, Puranmashi aur Dasvi (mahine ka naam wahi jo us din chal raha ho)
+  for (const [list, type, en, pa, status] of [
+    [y.massia, "massia", "Massia", "ਮੱਸਿਆ", y.lunarStatus],
+    [y.purnmashi, "puranmashi", "Puranmashi", "ਪੂਰਨਮਾਸ਼ੀ", y.lunarStatus],
+    [y.dasvi ?? [], "dasvi", "Dasvi", "ਦਸਵੀਂ", "estimated" as const],
   ] as const) {
     for (const iso of list) {
       const ns = nsOf(iso, y);
@@ -111,7 +113,7 @@ for (const y of years) {
         isGurpurab: false,
         importance: 3,
         name: { en: `${ns.monthName.en} ${en}`, pa: `${ns.monthName.pa} ਦੀ ${pa}` },
-        status: y.lunarStatus,
+        status,
       });
     }
   }

@@ -1,4 +1,5 @@
 
+import { cache } from "react";
 import type { Locale } from "./i18n";
 
 const WEEK = 604_800; // 7 days cache
@@ -145,7 +146,7 @@ async function punjabiTitle(
   }
 }
 
-export async function getTopicSummary(
+export const getTopicSummary = cache(async function getTopicSummary(
   wiki: string,
   locale: Locale
 ): Promise<{
@@ -172,4 +173,4 @@ export async function getTopicSummary(
     data: await fetchSummary("en", wiki),
     fallback: false,
   };
-}
+});

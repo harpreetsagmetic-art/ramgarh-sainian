@@ -1,6 +1,7 @@
 import Container from "@/components/Container";
 import HistoryLink from "@/components/HistoryLink";
 import HukamnamaCard from "@/components/HukamnamaCard";
+import JsonLd from "@/components/JsonLd";
 import LiveLink from "@/components/LiveLink";
 import TodayStrip from "@/components/TodayStrip";
 import UpcomingSection from "@/components/UpcomingSection";
@@ -9,6 +10,7 @@ import WeatherCard from "@/components/WeatherCard";
 import { pick } from "@/lib/content";
 import { x } from "@/lib/extra";
 import { getDictionary, isLocale } from "@/lib/i18n";
+import { buildMetadata, homeJsonLd } from "@/lib/seo";
 import {
   Bell,
   CalendarDays,
@@ -51,6 +53,7 @@ export default async function HomePage({
 
   return (
     <>
+      <JsonLd data={homeJsonLd(locale)} />
       {/* HERO BANNER */}
       <section className="relative isolate overflow-hidden bg-navy text-white">
         <Image
@@ -121,7 +124,7 @@ export default async function HomePage({
         <HukamnamaCard locale={locale} />
       </Container>
 
-      {/* SANGRAND, PURANMASHI, MASSIA aur aage ke dihare */}
+      {/* SANGRAND, PURANMASHI, MASSIA, DASVI aur aage ke dihare */}
       <Container className="mt-8">
         <UpcomingSection locale={locale} limit={6} />
       </Container>
@@ -162,11 +165,19 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  const baseUrl = "https://www.ramgarhsainian.site"; // Replace with your production domain
+  if (!isLocale(locale)) return {};
+  const isPa = locale === "pa";
 
-  return {
-    alternates: {
-      canonical: `${baseUrl}/${locale}`,
+  return buildMetadata({
+    locale,
+    path: "",
+    title: {
+      absolute: isPa
+        ? "ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ (ਸੈਣੀ ਮਾਜਰਾ) — ਫ਼ਤਿਹਗੜ੍ਹ ਸਾਹਿਬ, ਪੰਜਾਬ"
+        : "Ramgarh Sainian (Saini Majra) — Fatehgarh Sahib, Punjab",
     },
-  };
+    description: isPa
+      ? "ਪਿੰਡ ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ (ਸੈਣੀ ਮਾਜਰਾ), ਜ਼ਿਲ੍ਹਾ ਫ਼ਤਿਹਗੜ੍ਹ ਸਾਹਿਬ ਦੀ ਅਧਿਕਾਰਤ ਵੈੱਬਸਾਈਟ। ਰੋਜ਼ਾਨਾ ਹੁਕਮਨਾਮਾ, ਲਾਈਵ ਕੀਰਤਨ, ਨਾਨਕਸ਼ਾਹੀ ਸਿੱਖ ਕੈਲੰਡਰ (ਸੰਗਰਾਂਦ, ਪੂਰਨਮਾਸ਼ੀ, ਮੱਸਿਆ, ਦਸਵੀਂ), ਮੌਸਮ ਅਤੇ ਪਿੰਡ ਦਾ ਨਕਸ਼ਾ।"
+      : "Official portal of Ramgarh Sainian (Saini Majra), Fatehgarh Sahib, Punjab. Read Daily Hukamnama, watch Live Gurbani Kirtan, view Nanakshahi Sikh Calendar (Sangrand, Puranmashi, Massia, Dasvi), village weather, and drone map.",
+  });
 }

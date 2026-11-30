@@ -37,6 +37,7 @@ export const x = {
   nextSangrand: { pa: "ਅਗਲੀ ਸੰਗਰਾਂਦ", en: "Next Sangrand" },
   nextPuranmashi: { pa: "ਅਗਲੀ ਪੂਰਨਮਾਸ਼ੀ", en: "Next Puranmashi" },
   nextMassia: { pa: "ਅਗਲੀ ਮੱਸਿਆ", en: "Next Massia" },
+  nextDasvi: { pa: "ਅਗਲੀ ਦਸਵੀਂ", en: "Next Dasvi" },
   daysLeft: { pa: "ਦਿਨ ਬਾਕੀ", en: "days to go" },
   todayLabel: { pa: "ਅੱਜ ਹੈ!", en: "Today!" },
    calendarSource: {
@@ -165,8 +166,8 @@ export const x = {
   },
   calendarTitle: { pa: "ਸਿੱਖ ਕੈਲੰਡਰ", en: "Sikh Calendar" },
   calendarSub: {
-    pa: "ਆਉਣ ਵਾਲੇ ਗੁਰਪੁਰਬ, ਸੰਗਰਾਂਦ, ਪੂਰਨਮਾਸ਼ੀ, ਮੱਸਿਆ ਅਤੇ ਇਤਿਹਾਸ",
-    en: "Upcoming gurpurabs, sangrand, puranmashi, massia and history",
+    pa: "ਆਉਣ ਵਾਲੇ ਗੁਰਪੁਰਬ, ਸੰਗਰਾਂਦ, ਪੂਰਨਮਾਸ਼ੀ, ਮੱਸਿਆ, ਦਸਵੀਂ ਅਤੇ ਇਤਿਹਾਸ",
+    en: "Upcoming gurpurabs, sangrand, puranmashi, massia, dasvi and history",
   },
   viewCalendar: { pa: "ਪੂਰਾ ਕੈਲੰਡਰ ਵੇਖੋ", en: "View full calendar" },
   filterAll: { pa: "ਸਭ", en: "All" },
@@ -174,6 +175,7 @@ export const x = {
   kindSangrand: { pa: "ਸੰਗਰਾਂਦ", en: "Sangrand" },
   kindPuranmashi: { pa: "ਪੂਰਨਮਾਸ਼ੀ", en: "Puranmashi" },
   kindMassia: { pa: "ਮੱਸਿਆ", en: "Massia" },
+  kindDasvi: { pa: "ਦਸਵੀਂ", en: "Dasvi" },
   kindHistorical: { pa: "ਇਤਿਹਾਸ", en: "History" },
   kindOther: { pa: "ਦਿਹਾੜਾ", en: "Observance" },
   aboutGuru: { pa: "ਗੁਰੂ ਸਾਹਿਬ ਬਾਰੇ", en: "About the Guru" },
@@ -233,8 +235,8 @@ export const x = {
   },
   estimated: { pa: "ਅੰਦਾਜ਼ਨ", en: "Estimated" },
   estimatedNote: {
-    pa: "ਮੱਸਿਆ ਅਤੇ ਪੂਰਨਮਾਸ਼ੀ ਦੀਆਂ ਤਾਰੀਖ਼ਾਂ ਖਗੋਲੀ ਗਣਨਾ ਨਾਲ ਕੱਢੀਆਂ ਗਈਆਂ ਹਨ। ਕਿਰਪਾ ਕਰਕੇ ਗੁਰਦੁਆਰਾ ਸਾਹਿਬ ਦੇ ਛਪੇ ਕੈਲੰਡਰ ਨਾਲ ਮਿਲਾ ਲਓ ਜੀ।",
-    en: "Massia and Puranmashi dates are astronomically calculated. Please check them with the printed calendar at your Gurdwara.",
+    pa: "ਮੱਸਿਆ, ਪੂਰਨਮਾਸ਼ੀ ਅਤੇ ਦਸਵੀਂ ਦੀਆਂ ਤਾਰੀਖ਼ਾਂ ਖਗੋਲੀ ਗਣਨਾ ਨਾਲ ਕੱਢੀਆਂ ਗਈਆਂ ਹਨ। ਕਿਰਪਾ ਕਰਕੇ ਗੁਰਦੁਆਰਾ ਸਾਹਿਬ ਦੇ ਛਪੇ ਕੈਲੰਡਰ ਨਾਲ ਮਿਲਾ ਲਓ ਜੀ।",
+    en: "Massia, Puranmashi and Dasvi dates are astronomically calculated. Please check them with the printed calendar at your Gurdwara.",
   },
  coverageTill: {
     pa: "ਛਪੇ ਕੈਲੰਡਰ ਤੋਂ ਪੱਕੀਆਂ ਤਾਰੀਖ਼ਾਂ ਇਸ ਮਿਤੀ ਤੱਕ ਹਨ:",
