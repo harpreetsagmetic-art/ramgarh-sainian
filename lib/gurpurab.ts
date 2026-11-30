@@ -17,7 +17,7 @@ export type Status = "confirmed" | "estimated";
 
 export type Holiday = {
   id: string;
-  type: string; // "sangrand" | "puranmashi" | "massia" | "gurpurab" | "historical" | "civil" | "bhagat"
+  type: string; // "sangrand" | "puranmashi" | "massia" | "dasvi" | "gurpurab" | "historical" | "civil" | "bhagat"
   isGurpurab: boolean;
   importance?: number; // 1 sabse bada (ghar ke hisaab se: Parkash, Vaisakhi, Shaheedi, Bandi Chhor ...)
   name: unknown; // { en, pa } ya purani shape (guru/gurpurab/person/event), holidayName() sambhalta hai
@@ -35,7 +35,7 @@ export type DayInfo = {
 
 export type UpcomingItem = Holiday & { date: string };
 
-export type Kind = "gurpurab" | "festival" | "sangrand" | "puranmashi" | "massia" | "historical" | "other";
+export type Kind = "gurpurab" | "festival" | "sangrand" | "puranmashi" | "massia" | "dasvi" | "historical" | "other";
 
 // Dono bhasha wala saaf item (client components ke liye)
 export type CalItem = {
@@ -94,7 +94,7 @@ function isFestival(h: Holiday): boolean {
 }
 
 export function kindOf(h: Holiday): Kind {
-  if (h.type === "sangrand" || h.type === "puranmashi" || h.type === "massia") return h.type;
+  if (h.type === "sangrand" || h.type === "puranmashi" || h.type === "massia" || h.type === "dasvi") return h.type;
   if (h.type === "historical") return isFestival(h) ? "festival" : "historical";
   return h.isGurpurab ? "gurpurab" : "other";
 }

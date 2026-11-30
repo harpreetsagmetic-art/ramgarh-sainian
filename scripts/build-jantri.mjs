@@ -18,7 +18,7 @@ const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "lib", "jantri-d
 const engine = new Engine();
 const bikrami = engine.bikrami;
 
-// ---------- Massia (tithi 30) aur Puranmashi (tithi 15) ----------
+// ---------- Massia (tithi 30), Puranmashi (tithi 15), Dasvi (tithi 10 - Sudi) ----------
 // Library sirf "sooraj chadhte waqt jo tithi hai" dekhti hai, isliye
 //   - kshaya (tithi do sooraj-chadhne ke beech poori nikal jaye) wale mahine list se gayab ho jaate hain,
 //   - vridhi (tithi do sooraj-chadhne chhoo le) mein ek hi tithi do din aa jaati hai.
@@ -58,12 +58,14 @@ for (let y = FIRST_YEAR; y <= LAST_YEAR; y++) {
 
   const massia = pinnedLunar.status === "confirmed" ? pinnedLunar.massia : lunarDays(start, end, 30);
   const purnmashi = pinnedLunar.status === "confirmed" ? pinnedLunar.purnmashi : lunarDays(start, end, 15);
+  const dasvi = lunarDays(start, end, 10);
 
   // Jaanch 1: jin saalon ke lunar din chhapi Jantri se pinned hain, hamara niyam unhe hubahu dohrana chahiye
   if (pinnedLunar.status === "confirmed") {
     if (!same(lunarDays(start, end, 30), pinnedLunar.massia) || !same(lunarDays(start, end, 15), pinnedLunar.purnmashi))
       fail(`NS ${y}: hamara Massia/Puranmashi niyam pinned Jantri se nahi mila.`);
   }
+  if (dasvi.length < 12 || dasvi.length > 13) fail(`NS ${y}: Dasvi ki ginti (${dasvi.length}) galat hai.`);
 
   // Jaanch 2: har dihara apne saal ke andar ho
   for (const ev of built.events) {
@@ -82,10 +84,11 @@ for (let y = FIRST_YEAR; y <= LAST_YEAR; y++) {
     })),
     massia,
     purnmashi,
+    dasvi,
     lunarStatus: pinnedLunar.status,
   };
   console.log(
-    `NS ${y}  ${table.status.padEnd(9)} ${String(built.events.length).padStart(3)} events | massia ${massia.length} | purnmashi ${purnmashi.length} | lunar ${pinnedLunar.status}`,
+    `NS ${y}  ${table.status.padEnd(9)} ${String(built.events.length).padStart(3)} events | massia ${massia.length} | purnmashi ${purnmashi.length} | dasvi ${dasvi.length} | lunar ${pinnedLunar.status}`,
   );
 }
 
@@ -99,6 +102,8 @@ for (const [needle, date] of must) {
   if (!ev558.some((e) => e.id.includes(needle) && e.date === date)) fail(`"${needle}" ${date} par nahi mila.`);
 }
 if (!years[558].purnmashi.includes("2026-12-23")) fail("Poh Puranmashi (2026-12-23) nahi mili.");
+if (!years[558].dasvi.includes("2026-11-20")) fail("Maghar Dasvi (2026-11-20) nahi mili.");
+if (!years[558].dasvi.includes("2026-12-19")) fail("Poh Dasvi (2026-12-19) nahi mili.");
 
 // ---------- Library ka version ----------
 const pkgUrl = new URL("../package.json", import.meta.resolve("nanakshahi-jantri"));

@@ -1,7 +1,10 @@
 import BottomNav from "@/components/BottomNav";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
+import { x } from "@/lib/extra";
 import { getDictionary, isLocale, locales } from "@/lib/i18n";
+import { DEFAULT_OG_IMAGE, SITE_URL } from "@/lib/seo";
+import { wx } from "@/lib/weather-text";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Analytics } from "@vercel/analytics/next";
 import type { Metadata, Viewport } from "next";
@@ -24,30 +27,83 @@ const poppins = Poppins({
 
 export const viewport: Viewport = { themeColor: "#1D2951", viewportFit: "cover" };
 
-export const metadata: Metadata = {
-  // OG image ka link poora (absolute) hona chahiye, isliye base URL chahiye
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
-  ),
-  title: "ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ | Ramgarh Sainian",
-  description: "Ramgarh Sainian / Saini Majra, Fatehgarh Sahib, Punjab",
-  icons: { apple: "/icons/apple-touch-icon.png" },
-  openGraph: {
-    title: "ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ | Ramgarh Sainian",
-    description: "ਸਾਡਾ ਪਿੰਡ, ਸਾਡੀ ਪਛਾਣ",
-    siteName: "Ramgarh Sainian",
-    type: "website",
-    images: [
-      {
-        url: "/images/og.jpg",
-        width: 1200,
-        height: 630,
-        alt: "Ramgarh Sainian",
-      },
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const isPa = locale === "pa";
+  const siteTitle = isPa
+    ? "ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ (ਸੈਣੀ ਮਾਜਰਾ) | Ramgarh Sainian"
+    : "Ramgarh Sainian (Saini Majra) | Fatehgarh Sahib, Punjab";
+  const description = isPa
+    ? "ਪਿੰਡ ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ (ਸੈਣੀ ਮਾਜਰਾ), ਜ਼ਿਲ੍ਹਾ ਫ਼ਤਿਹਗੜ੍ਹ ਸਾਹਿਬ, ਪੰਜਾਬ — ਗੁਰਦੁਆਰਾ ਸਾਹਿਬ, ਰੋਜ਼ਾਨਾ ਹੁਕਮਨਾਮਾ, ਲਾਈਵ ਕੀਰਤਨ, ਨਾਨਕਸ਼ਾਹੀ ਸਿੱਖ ਕੈਲੰਡਰ, ਮੌਸਮ ਅਤੇ ਪਿੰਡ ਦਾ ਨਕਸ਼ਾ।"
+    : "Official website of Ramgarh Sainian (Saini Majra), Fatehgarh Sahib, Punjab — Gurudwara Sahib, Daily Hukamnama, Live Kirtan, Nanakshahi Sikh Calendar, Weather, and Village Map.";
+
+  return {
+    metadataBase: new URL(SITE_URL),
+    title: {
+      default: siteTitle,
+      template: isPa ? "%s | ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ" : "%s | Ramgarh Sainian",
+    },
+    description,
+    keywords: [
+      "Ramgarh Sainian",
+      "Saini Majra",
+      "Ramgarh Sanian",
+      "Fatehgarh Sahib",
+      "Chuni Kalan",
+      "Punjab",
+      "ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ",
+      "ਸੈਣੀ ਮਾਜਰਾ",
+      "ਫ਼ਤਿਹਗੜ੍ਹ ਸਾਹਿਬ",
+      "Gurudwara Sahib",
+      "Hukamnama",
+      "Nanakshahi Calendar",
+      "Sangrand",
+      "Puranmashi",
+      "Massia",
+      "Dasvi",
     ],
-  },
-  twitter: { card: "summary_large_image", images: ["/images/og.jpg"] },
-};
+    icons: {
+      icon: "/favicon.ico",
+      apple: "/icons/apple-touch-icon.png",
+    },
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: {
+        index: true,
+        follow: true,
+        "max-image-preview": "large",
+        "max-snippet": -1,
+        "max-video-preview": -1,
+      },
+    },
+    openGraph: {
+      title: siteTitle,
+      description,
+      siteName: "ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ | Ramgarh Sainian",
+      locale: isPa ? "pa_IN" : "en_IN",
+      alternateLocale: [isPa ? "en_IN" : "pa_IN"],
+      type: "website",
+      images: [DEFAULT_OG_IMAGE],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: siteTitle,
+      description,
+      images: ["/images/og.jpg"],
+    },
+    alternates: {
+      languages: {
+        pa: `${SITE_URL}/pa`,
+        en: `${SITE_URL}/en`,
+      },
+    },
+  };
+}
 
 export function generateStaticParams() {
   return locales.map((locale) => ({ locale }));
@@ -79,25 +135,24 @@ export default async function RootLayout({
     { href: `${base}/gallery`, label: t.nav.gallery },
     { href: `${base}/contact`, label: t.nav.contact },
   ];
+  const footerLinks = [
+    { href: `${base}/village`, label: t.nav.village },
+    { href: `${base}/gurudwara`, label: t.nav.gurudwara },
+    { href: `${base}/live`, label: t.nav.live },
+    { href: `${base}/calendar`, label: t.nav.calendar },
+    { href: `${base}/history`, label: t.nav.history },
+    { href: `${base}/village-map`, label: x.mapTitle[locale] },
+    { href: `${base}/weather`, label: wx.title[locale] },
+    { href: `${base}/donate`, label: t.nav.donate },
+    { href: `${base}/contact`, label: t.nav.contact },
+  ];
 
   return (
-    <html
-      lang={locale === "pa" ? "pa" : "en"}
-      className={`${gurmukhi.variable} ${poppins.variable}`}
-    >
+    <html lang={locale === "pa" ? "pa" : "en"} className={`${gurmukhi.variable} ${poppins.variable}`}>
       <body className="font-sans antialiased">
-        <Header
-          locale={locale}
-          items={headerItems}
-          name={t.site.name}
-          switchLabel={t.common.switchTo}
-        />
+        <Header locale={locale} items={headerItems} name={t.site.name} switchLabel={t.common.switchTo} />
         <main className="min-h-[70vh] pb-24 md:pb-0">{children}</main>
-        <Footer
-          name={t.site.name}
-          location={t.site.location}
-          rights={t.common.rights}
-        />
+        <Footer name={t.site.name} location={t.site.location} rights={t.common.rights} links={footerLinks} />
         <BottomNav items={nav} />
         <SpeedInsights />
         <Analytics />

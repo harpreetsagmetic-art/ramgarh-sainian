@@ -1,4 +1,20 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "crons": [{ "path": "/api/cron/telegram", "schedule": "0 2 * * *" }]
+  "crons": [
+    {
+      "path": "/api/cron/telegram",
+      "schedule": "0 2 * * *",
+      "comment": "Roz UTC 2:00 (IST 7:30 AM) — digest + hukamnama text"
+    },
+    {
+      "path": "/api/cron/hukamnama",
+      "schedule": "*/10 22-23 * * *",
+      "comment": "UTC 22:00–23:50 (IST 3:30–5:20 AM) — hukamnama image, har 10 min retry"
+    },
+    {
+      "path": "/api/cron/hukamnama",
+      "schedule": "*/10 0-4 * * *",
+      "comment": "UTC 00:00–04:50 (IST 5:30–10:20 AM) — hukamnama image, har 10 min retry"
+    }
+  ]
 }

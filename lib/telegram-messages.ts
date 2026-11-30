@@ -103,6 +103,7 @@ const ICON: Record<Kind, string> = {
   sangrand: "☀️",
   puranmashi: "🌕",
   massia: "🌑",
+  dasvi: "🌔",
   historical: "📜",
   other: "🔔",
 };

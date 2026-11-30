@@ -19,6 +19,7 @@ export default async function UpcomingSection({
     { type: "sangrand", label: x.nextSangrand, icon: <Sun size={16} className="text-saffron" /> },
     { type: "puranmashi", label: x.nextPuranmashi, icon: <MoonPhase phase="full" /> },
     { type: "massia", label: x.nextMassia, icon: <MoonPhase phase="new" /> },
+    { type: "dasvi", label: x.nextDasvi, icon: <MoonPhase phase="waxing" /> },
   ];
 
   return (
@@ -29,7 +30,7 @@ export default async function UpcomingSection({
         <p className="rounded-xl bg-white p-4 text-navy/70 shadow-sm">{pick(locale, x.upcomingNone)}</p>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
            {cards.map(({ type, label, icon }) => {
               const h = list.find((i) => i.type === type);
               return (

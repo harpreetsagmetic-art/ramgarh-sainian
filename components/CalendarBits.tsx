@@ -9,9 +9,10 @@ const kindLabel = {
   sangrand: x.kindSangrand,
   puranmashi: x.kindPuranmashi,
   massia: x.kindMassia,
+  dasvi: x.kindDasvi,
   historical: x.kindHistorical,
   other: x.kindOther,
-    festival: x.kindFestival,
+  festival: x.kindFestival,
 } as const;
 
 const kindStyle: Record<Kind, string> = {
@@ -19,9 +20,10 @@ const kindStyle: Record<Kind, string> = {
   sangrand: "bg-saffron text-navy",
   puranmashi: "bg-navy text-gold",
   massia: "bg-navy/80 text-white",
+  dasvi: "bg-gold/40 text-navy",
   historical: "bg-navy/10 text-navy",
   other: "bg-navy/10 text-navy",
-    festival: "bg-gold text-navy",
+  festival: "bg-gold text-navy",
 };
 
 export function KindBadge({ kind, locale }: { kind: Kind; locale: Locale }) {

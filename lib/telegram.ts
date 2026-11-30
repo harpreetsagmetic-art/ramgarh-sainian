@@ -1,9 +1,5 @@
 // Telegram Bot API se message bhejne ke chhote helpers (sirf server par).
 // Token sirf env se aata hai (TELEGRAM_BOT_TOKEN) aur kabhi log ya jawab mein nahi jaata.
-//
-// Message PLAIN TEXT bheje jaate hain (parse_mode nahi). Isliye WhatsApp ka *bold* / _italic_
-// Telegram mein sitaare/underscore ke saath dikhta hai, aur copy karke WhatsApp mein paste
-// karne par wahi formatting sahi chalti hai.
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -32,7 +28,6 @@ async function sendOne(chatId: string, text: string): Promise<void> {
         signal: AbortSignal.timeout(10_000),
       });
     } catch {
-      // Dhyan: asli error mein URL (yaani token) aa sakta hai, isliye usse aage nahi bhejte
       throw new Error("Telegram tak pahunch nahi paye (network)");
     }
 
@@ -45,7 +40,7 @@ async function sendOne(chatId: string, text: string): Promise<void> {
     if (res.ok && j?.ok) return;
 
     if (res.status === 429) {
-      await sleep(Math.min(j?.parameters?.retry_after ?? 2, 10) * 1000); // Telegram ne ruk ne ko kaha
+      await sleep(Math.min(j?.parameters?.retry_after ?? 2, 10) * 1000);
       continue;
     }
     throw new Error(`Telegram ${res.status}: ${j?.description ?? "pata nahi"}`);
@@ -53,8 +48,67 @@ async function sendOne(chatId: string, text: string): Promise<void> {
   throw new Error("Telegram ne bahut zyada requests ki wajah se roka");
 }
 
+// Image URL se photo bhejta hai (Hukamnama card ke liye)
+async function sendPhotoOne(chatId: string, photoUrl: string, caption: string): Promise<void> {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) throw new Error("TELEGRAM_BOT_TOKEN set nahi hai");
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let res: Response;
+    try {
+      res = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: chatId,
+          photo: photoUrl,
+          caption,
+          parse_mode: "HTML",
+        }),
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch {
+      throw new Error("Telegram tak pahunch nahi paye (network)");
+    }
+
+    const j = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      description?: string;
+      parameters?: { retry_after?: number };
+    } | null;
+
+    if (res.ok && j?.ok) return;
+
+    if (res.status === 429) {
+      await sleep(Math.min(j?.parameters?.retry_after ?? 2, 10) * 1000);
+      continue;
+    }
+    throw new Error(`Telegram ${res.status}: ${j?.description ?? "pata nahi"}`);
+  }
+  throw new Error("Telegram ne bahut zyada requests ki wajah se roka");
+}
+
+// Sab chats mein photo bhejta hai
+export async function sendPhoto(photoUrl: string, caption: string): Promise<{ chats: number; sent: number }> {
+  const ids = chatIds();
+  if (ids.length === 0) throw new Error("TELEGRAM_CHAT_ID set nahi hai");
+
+  const results = await Promise.allSettled(
+    ids.map((id) => sendPhotoOne(id, photoUrl, caption)),
+  );
+
+  let sent = 0;
+  const failed: string[] = [];
+  results.forEach((r, idx) => {
+    if (r.status === "fulfilled") sent++;
+    else failed.push(`chat ${idx + 1}: ${r.reason instanceof Error ? r.reason.message : "pata nahi"}`);
+  });
+  if (failed.length) throw new Error(`Kuch chats mein photo nahi gayi: ${failed.join("; ")}`);
+
+  return { chats: ids.length, sent };
+}
+
 // Har chat mein message ek-ek karke (order wahi rehta hai, beech mein ~1 second).
-// Alag-alag chats ek saath chalte hain, taaki time (maxDuration) kam lage.
 export async function sendMessages(messages: string[]): Promise<{ chats: number; sent: number }> {
   const ids = chatIds();
   if (ids.length === 0) throw new Error("TELEGRAM_CHAT_ID set nahi hai");
