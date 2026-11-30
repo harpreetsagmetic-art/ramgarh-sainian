@@ -1,6 +1,7 @@
 import type { Hukamnama } from "@/lib/hukamnama";
-import { ImageResponse } from "next/og";
+import { Resvg } from "@resvg/resvg-js";
 import { promises as fs } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 const SITE = (
@@ -12,8 +13,7 @@ const W = 1080;
 const H = 1920;
 
 let logoDataUriPromise: Promise<string | null> | null = null;
-let fontRegularPromise: Promise<ArrayBuffer | null> | null = null;
-let fontBoldPromise: Promise<ArrayBuffer | null> | null = null;
+let fontFilesPromise: Promise<string[]> | null = null;
 
 function getLogoDataUri(): Promise<string | null> {
   if (!logoDataUriPromise) {
@@ -25,7 +25,14 @@ function getLogoDataUri(): Promise<string | null> {
   return logoDataUriPromise;
 }
 
-async function fetchGoogleFontTtf(weight: 500 | 700): Promise<ArrayBuffer | null> {
+async function ensureFontFile(weight: 500 | 700): Promise<string | null> {
+  const dest = path.join(tmpdir(), `noto-sans-gurmukhi-${weight}.ttf`);
+  try {
+    await fs.access(dest);
+    return dest;
+  } catch {
+    // /tmp mein nahi hai, Google Fonts se download karo
+  }
   try {
     const cssRes = await fetch(
       `https://fonts.googleapis.com/css2?family=Noto+Sans+Gurmukhi:wght@${weight}&display=swap`,
@@ -44,16 +51,21 @@ async function fetchGoogleFontTtf(weight: 500 | 700): Promise<ArrayBuffer | null
     if (!fontUrl) return null;
     const fontRes = await fetch(fontUrl, { signal: AbortSignal.timeout(8000) });
     if (!fontRes.ok) return null;
-    return await fontRes.arrayBuffer();
+    const buf = Buffer.from(await fontRes.arrayBuffer());
+    await fs.writeFile(dest, buf);
+    return dest;
   } catch {
     return null;
   }
 }
 
-function getFonts(): Promise<[ArrayBuffer | null, ArrayBuffer | null]> {
-  if (!fontRegularPromise) fontRegularPromise = fetchGoogleFontTtf(500);
-  if (!fontBoldPromise) fontBoldPromise = fetchGoogleFontTtf(700);
-  return Promise.all([fontRegularPromise, fontBoldPromise]);
+function getFontFiles(): Promise<string[]> {
+  if (!fontFilesPromise) {
+    fontFilesPromise = Promise.all([ensureFontFile(500), ensureFontFile(700)]).then(
+      (files) => files.filter((f): f is string => Boolean(f)),
+    );
+  }
+  return fontFilesPromise;
 }
 
 function paDate(iso: string): string {
@@ -66,203 +78,180 @@ function paDate(iso: string): string {
   });
 }
 
-export async function renderHukamnamaImage(d: Hukamnama): Promise<Buffer> {
-  const [logoUri, [fontRegular, fontBold]] = await Promise.all([
-    getLogoDataUri(),
-    getFonts(),
-  ]);
+function esc(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
-  const count = d.verses.length;
-  // 1080x1920 par poora space bharne aur zoom par crisp dikhne ke liye dynamic sizes
-  const gurmukhiSize =
-    count <= 5 ? 36 : count <= 8 ? 31 : count <= 12 ? 27 : count <= 16 ? 23 : 19;
-  const meaningSize =
-    count <= 5 ? 24 : count <= 8 ? 21 : count <= 12 ? 18 : count <= 16 ? 16 : 14;
-  const verseGap =
-    count <= 5 ? 28 : count <= 8 ? 22 : count <= 12 ? 16 : count <= 16 ? 12 : 8;
-  const showMeaning = count <= 20;
+// Word-wrap helper: SVG <text> auto-wrap nahi karta
+function wrapText(text: string, maxChars: number): string[] {
+  const words = text.trim().split(/\s+/);
+  const lines: string[] = [];
+  let cur = "";
+  for (const w of words) {
+    if (!cur) {
+      cur = w;
+    } else if (cur.length + 1 + w.length <= maxChars) {
+      cur += " " + w;
+    } else {
+      lines.push(cur);
+      cur = w;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines.length ? lines : [""];
+}
+
+type LayoutResult = {
+  gSize: number;
+  mSize: number;
+  gLineH: number;
+  mLineH: number;
+  verseGap: number;
+  showMeaning: boolean;
+  blocks: { gLines: string[]; mLines: string[] }[];
+  totalHeight: number;
+};
+
+function computeLayout(d: Hukamnama, maxHeight: number): LayoutResult {
+  const contentWidth = 888; // x=96 .. 984
+  const candidates: { gSize: number; mSize: number; gap: number; showMeaning: boolean }[] = [
+    { gSize: 34, mSize: 23, gap: 22, showMeaning: true },
+    { gSize: 30, mSize: 21, gap: 18, showMeaning: true },
+    { gSize: 27, mSize: 19, gap: 15, showMeaning: true },
+    { gSize: 24, mSize: 17, gap: 12, showMeaning: true },
+    { gSize: 21, mSize: 15, gap: 10, showMeaning: true },
+    { gSize: 19, mSize: 14, gap: 8, showMeaning: true },
+    { gSize: 22, mSize: 0, gap: 10, showMeaning: false },
+    { gSize: 18, mSize: 0, gap: 8, showMeaning: false },
+  ];
+
+  for (const c of candidates) {
+    const gLineH = Math.round(c.gSize * 1.45);
+    const mLineH = c.mSize ? Math.round(c.mSize * 1.4) : 0;
+    // Gurmukhi average char width ~ 0.56 * fontSize
+    const gMaxChars = Math.floor(contentWidth / (c.gSize * 0.56));
+    const mMaxChars = c.mSize ? Math.floor(contentWidth / (c.mSize * 0.54)) : 0;
+
+    let totalHeight = 0;
+    const blocks = d.verses.map((v, idx) => {
+      const gLines = wrapText(v.gurmukhi, gMaxChars);
+      const mLines = c.showMeaning && v.punjabi ? wrapText(v.punjabi, mMaxChars) : [];
+      totalHeight += gLines.length * gLineH;
+      if (mLines.length) totalHeight += 4 + mLines.length * mLineH;
+      if (idx < d.verses.length - 1) totalHeight += c.gap;
+      return { gLines, mLines };
+    });
+
+    if (totalHeight <= maxHeight || c === candidates[candidates.length - 1]) {
+      return {
+        gSize: c.gSize,
+        mSize: c.mSize,
+        gLineH,
+        mLineH,
+        verseGap: c.gap,
+        showMeaning: c.showMeaning,
+        blocks,
+        totalHeight,
+      };
+    }
+  }
+
+  throw new Error("Layout candidates empty");
+}
+
+export async function renderHukamnamaImage(d: Hukamnama): Promise<Buffer> {
+  const [logoUri, fontFiles] = await Promise.all([getLogoDataUri(), getFontFiles()]);
 
   const pageInfo = [`ਅੰਗ ${d.pageNo}`, d.raag.pa, d.writer].filter(Boolean).join("  ·  ");
   const domain = SITE.replace(/^https?:\/\//, "");
 
-  const fonts: { name: string; data: ArrayBuffer; style: "normal"; weight: 500 | 700 }[] = [];
-  if (fontRegular) {
-    fonts.push({ name: "NotoSansGurmukhi", data: fontRegular, style: "normal", weight: 500 });
+  const bodyTop = 385;
+  const bodyBottom = 1765;
+  const maxBodyHeight = bodyBottom - bodyTop;
+
+  const layout = computeLayout(d, maxBodyHeight);
+  let y = bodyTop + Math.max(0, Math.floor((maxBodyHeight - layout.totalHeight) / 2));
+
+  const verseSvgParts: string[] = [];
+  for (let idx = 0; idx < layout.blocks.length; idx++) {
+    const b = layout.blocks[idx];
+    for (const line of b.gLines) {
+      y += layout.gLineH;
+      if (y <= bodyBottom) {
+        verseSvgParts.push(
+          `<text x="96" y="${y}" font-size="${layout.gSize}" font-weight="700" fill="#ffffff">${esc(line)}</text>`,
+        );
+      }
+    }
+    if (b.mLines.length) {
+      y += 4;
+      for (const line of b.mLines) {
+        y += layout.mLineH;
+        if (y <= bodyBottom) {
+          verseSvgParts.push(
+            `<text x="96" y="${y}" font-size="${layout.mSize}" font-weight="500" fill="#e8ce82" fill-opacity="0.92">${esc(line)}</text>`,
+          );
+        }
+      }
+    }
+    if (idx < layout.blocks.length - 1) {
+      y += layout.verseGap;
+    }
   }
-  if (fontBold) {
-    fonts.push({ name: "NotoSansGurmukhi", data: fontBold, style: "normal", weight: 700 });
-  }
 
-  const image = new ImageResponse(
-    (
-      <div
-        style={{
-          width: W,
-          height: H,
-          background: "linear-gradient(165deg, #0b152b 0%, #1D2951 50%, #0d1a38 100%)",
-          display: "flex",
-          flexDirection: "column",
-          fontFamily: fonts.length ? "NotoSansGurmukhi" : "sans-serif",
-          padding: "44px",
-        }}
-      >
-        {/* Outer Gold Frame */}
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            flex: 1,
-            border: "2px solid rgba(200,169,81,0.45)",
-            borderRadius: 28,
-            padding: "42px 48px",
-            background: "rgba(13, 24, 48, 0.45)",
-          }}
-        >
-          {/* Top bar: Logo + Website URL */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              marginBottom: 28,
-            }}
-          >
-            {logoUri ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={logoUri}
-                width={220}
-                height={62}
-                alt="logo"
-                style={{ objectFit: "contain" }}
-              />
-            ) : (
-              <div style={{ color: "#c8a951", fontSize: 28, fontWeight: 700 }}>
-                ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ
-              </div>
-            )}
-            <div style={{ color: "#c8a951", fontSize: 22, fontWeight: 500 }}>{domain}</div>
-          </div>
+  const logoElement = logoUri
+    ? `<image href="${logoUri}" x="92" y="82" width="220" height="62" preserveAspectRatio="xMinYMid meet" />`
+    : `<text x="92" y="122" font-size="28" font-weight="700" fill="#c8a951">ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ</text>`;
 
-          {/* Header Block */}
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              marginBottom: 24,
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "center",
-                color: "#c8a951",
-                fontSize: 48,
-                fontWeight: 700,
-                marginBottom: 8,
-              }}
-            >
-              ੴ ਅੱਜ ਦਾ ਹੁਕਮਨਾਮਾ
-            </div>
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "center",
-                color: "rgba(255,255,255,0.88)",
-                fontSize: 23,
-                marginBottom: 6,
-              }}
-            >
-              ਸ੍ਰੀ ਹਰਿਮੰਦਰ ਸਾਹਿਬ, ਅੰਮ੍ਰਿਤਸਰ
-            </div>
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "center",
-                color: "rgba(200,169,81,0.92)",
-                fontSize: 20,
-              }}
-            >
-              {`${pageInfo} · ${paDate(d.date)}`}
-            </div>
-          </div>
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0%" stop-color="#0b152b" />
+      <stop offset="50%" stop-color="#1D2951" />
+      <stop offset="100%" stop-color="#0d1a38" />
+    </linearGradient>
+    <linearGradient id="divider" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#c8a951" stop-opacity="0" />
+      <stop offset="50%" stop-color="#c8a951" stop-opacity="1" />
+      <stop offset="100%" stop-color="#c8a951" stop-opacity="0" />
+    </linearGradient>
+  </defs>
 
-          <div
-            style={{
-              height: 2,
-              background: "linear-gradient(90deg, transparent, #c8a951, transparent)",
-              marginBottom: 24,
-            }}
-          />
+  <rect width="${W}" height="${H}" fill="url(#bg)" />
+  <rect x="44" y="44" width="992" height="1832" rx="28" fill="#0d1830" fill-opacity="0.45" stroke="#c8a951" stroke-opacity="0.45" stroke-width="2" />
 
-          {/* Complete Hukamnama Verses — vertically balanced to avoid empty space */}
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "center",
-              gap: verseGap,
-              flex: 1,
-              overflow: "hidden",
-            }}
-          >
-            {d.verses.map((v) => (
-              <div key={v.id} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <div
-                  style={{
-                    color: "#ffffff",
-                    fontSize: gurmukhiSize,
-                    fontWeight: 700,
-                    lineHeight: 1.42,
-                  }}
-                >
-                  {v.gurmukhi}
-                </div>
-                {showMeaning && v.punjabi && (
-                  <div
-                    style={{
-                      color: "rgba(232, 206, 130, 0.92)",
-                      fontSize: meaningSize,
-                      fontWeight: 500,
-                      lineHeight: 1.38,
-                    }}
-                  >
-                    {v.punjabi}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+  <g font-family="Noto Sans Gurmukhi, sans-serif">
+    ${logoElement}
+    <text x="988" y="122" text-anchor="end" font-size="22" font-weight="500" fill="#c8a951">${esc(domain)}</text>
 
-          {/* Footer */}
-          <div
-            style={{
-              marginTop: 24,
-              borderTop: "1px solid rgba(200,169,81,0.35)",
-              paddingTop: 18,
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-            }}
-          >
-            <div style={{ color: "rgba(255,255,255,0.72)", fontSize: 19 }}>
-              ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ (ਸੈਣੀ ਮਾਜਰਾ) · BaniDB
-            </div>
-            <div style={{ color: "#c8a951", fontSize: 19, fontWeight: 700 }}>
-              {`${domain}/pa`}
-            </div>
-          </div>
-        </div>
-      </div>
-    ),
-    {
-      width: W,
-      height: H,
-      ...(fonts.length ? { fonts } : {}),
+    <text x="540" y="218" text-anchor="middle" font-size="48" font-weight="700" fill="#c8a951">ੴ ਅੱਜ ਦਾ ਹੁਕਮਨਾਮਾ</text>
+    <text x="540" y="264" text-anchor="middle" font-size="24" font-weight="500" fill="#ffffff" fill-opacity="0.9">ਸ੍ਰੀ ਅੰਮ੍ਰਿਤਸਰ ਸਾਹਿਬ</text>
+    <text x="540" y="302" text-anchor="middle" font-size="20" font-weight="500" fill="#c8a951" fill-opacity="0.92">${esc(`${pageInfo} · ${paDate(d.date)}`)}</text>
+
+    <rect x="96" y="336" width="888" height="2" fill="url(#divider)" />
+
+    ${verseSvgParts.join("\n    ")}
+
+    <line x1="96" y1="1790" x2="984" y2="1790" stroke="#c8a951" stroke-opacity="0.35" stroke-width="1" />
+    <text x="96" y="1834" font-size="19" font-weight="500" fill="#ffffff" fill-opacity="0.72">ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ (ਸੈਣੀ ਮਾਜਰਾ) · BaniDB</text>
+    <text x="984" y="1834" text-anchor="end" font-size="19" font-weight="700" fill="#c8a951">${esc(`${domain}/pa`)}</text>
+  </g>
+</svg>`;
+
+  const resvg = new Resvg(svg, {
+    fitTo: { mode: "width", value: W },
+    font: {
+      fontFiles,
+      loadSystemFonts: fontFiles.length === 0,
+      defaultFontFamily: "Noto Sans Gurmukhi",
+      sansSerifFamily: "Noto Sans Gurmukhi",
     },
-  );
+  });
 
-  const ab = await image.arrayBuffer();
-  return Buffer.from(ab);
+  return resvg.render().asPng();
 }
