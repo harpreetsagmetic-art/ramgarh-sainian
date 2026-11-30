@@ -7,12 +7,13 @@ const SITE = (
   process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.ramgarhsainian.site"
 ).replace(/\/$/, "");
 
-// 900x1600 (9:16 portrait — WhatsApp Status ke liye bilkul sahi aur lightweight)
-const W = 900;
-const H = 1600;
+// 1080x1920 Full HD (9:16 portrait — WhatsApp Status & Telegram par zoom karne par bhi crisp)
+const W = 1080;
+const H = 1920;
 
 let logoDataUriPromise: Promise<string | null> | null = null;
-let fontDataPromise: Promise<ArrayBuffer | null> | null = null;
+let fontRegularPromise: Promise<ArrayBuffer | null> | null = null;
+let fontBoldPromise: Promise<ArrayBuffer | null> | null = null;
 
 function getLogoDataUri(): Promise<string | null> {
   if (!logoDataUriPromise) {
@@ -24,11 +25,10 @@ function getLogoDataUri(): Promise<string | null> {
   return logoDataUriPromise;
 }
 
-async function loadGurmukhiFont(): Promise<ArrayBuffer | null> {
+async function fetchGoogleFontTtf(weight: 500 | 700): Promise<ArrayBuffer | null> {
   try {
-    // Purana Safari UA bhejne par Google Fonts .ttf deta hai (Satori ko .ttf chahiye)
     const cssRes = await fetch(
-      "https://fonts.googleapis.com/css2?family=Noto+Sans+Gurmukhi:wght@500&display=swap",
+      `https://fonts.googleapis.com/css2?family=Noto+Sans+Gurmukhi:wght@${weight}&display=swap`,
       {
         headers: {
           "User-Agent":
@@ -39,8 +39,8 @@ async function loadGurmukhiFont(): Promise<ArrayBuffer | null> {
     );
     if (!cssRes.ok) return null;
     const css = await cssRes.text();
-    const match = css.match(/src:\s*url\(([^)]+)\)\s*format\(['"]truetype['"]\)|src:\s*url\(([^)]+)\)/);
-    const fontUrl = match?.[1] || match?.[2];
+    const match = css.match(/src:\s*url\(([^)]+)\)/);
+    const fontUrl = match?.[1];
     if (!fontUrl) return null;
     const fontRes = await fetch(fontUrl, { signal: AbortSignal.timeout(8000) });
     if (!fontRes.ok) return null;
@@ -50,11 +50,10 @@ async function loadGurmukhiFont(): Promise<ArrayBuffer | null> {
   }
 }
 
-function getGurmukhiFont(): Promise<ArrayBuffer | null> {
-  if (!fontDataPromise) {
-    fontDataPromise = loadGurmukhiFont();
-  }
-  return fontDataPromise;
+function getFonts(): Promise<[ArrayBuffer | null, ArrayBuffer | null]> {
+  if (!fontRegularPromise) fontRegularPromise = fetchGoogleFontTtf(500);
+  if (!fontBoldPromise) fontBoldPromise = fetchGoogleFontTtf(700);
+  return Promise.all([fontRegularPromise, fontBoldPromise]);
 }
 
 function paDate(iso: string): string {
@@ -68,17 +67,31 @@ function paDate(iso: string): string {
 }
 
 export async function renderHukamnamaImage(d: Hukamnama): Promise<Buffer> {
-  const [logoUri, fontData] = await Promise.all([getLogoDataUri(), getGurmukhiFont()]);
+  const [logoUri, [fontRegular, fontBold]] = await Promise.all([
+    getLogoDataUri(),
+    getFonts(),
+  ]);
 
   const count = d.verses.length;
-  // Poore Hukamnama ko fit karne ke liye verse count ke hisaab se font size
-  const gurmukhiSize = count <= 6 ? 25 : count <= 10 ? 22 : count <= 15 ? 19 : 16;
-  const meaningSize = count <= 6 ? 18 : count <= 10 ? 16 : count <= 15 ? 14 : 12;
-  const verseGap = count <= 8 ? 16 : count <= 14 ? 10 : 6;
-  const showMeaning = count <= 18;
+  // 1080x1920 par poora space bharne aur zoom par crisp dikhne ke liye dynamic sizes
+  const gurmukhiSize =
+    count <= 5 ? 36 : count <= 8 ? 31 : count <= 12 ? 27 : count <= 16 ? 23 : 19;
+  const meaningSize =
+    count <= 5 ? 24 : count <= 8 ? 21 : count <= 12 ? 18 : count <= 16 ? 16 : 14;
+  const verseGap =
+    count <= 5 ? 28 : count <= 8 ? 22 : count <= 12 ? 16 : count <= 16 ? 12 : 8;
+  const showMeaning = count <= 20;
 
   const pageInfo = [`ਅੰਗ ${d.pageNo}`, d.raag.pa, d.writer].filter(Boolean).join("  ·  ");
   const domain = SITE.replace(/^https?:\/\//, "");
+
+  const fonts: { name: string; data: ArrayBuffer; style: "normal"; weight: 500 | 700 }[] = [];
+  if (fontRegular) {
+    fonts.push({ name: "NotoSansGurmukhi", data: fontRegular, style: "normal", weight: 500 });
+  }
+  if (fontBold) {
+    fonts.push({ name: "NotoSansGurmukhi", data: fontBold, style: "normal", weight: 700 });
+  }
 
   const image = new ImageResponse(
     (
@@ -86,150 +99,167 @@ export async function renderHukamnamaImage(d: Hukamnama): Promise<Buffer> {
         style={{
           width: W,
           height: H,
-          background: "linear-gradient(165deg, #0d1830 0%, #1D2951 50%, #0f1f4a 100%)",
+          background: "linear-gradient(165deg, #0b152b 0%, #1D2951 50%, #0d1a38 100%)",
           display: "flex",
           flexDirection: "column",
-          fontFamily: fontData ? "NotoSansGurmukhi" : "sans-serif",
-          padding: "44px 48px",
-          position: "relative",
+          fontFamily: fonts.length ? "NotoSansGurmukhi" : "sans-serif",
+          padding: "44px",
         }}
       >
-        {/* Top bar: Logo + Website URL */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            marginBottom: 24,
-          }}
-        >
-          {logoUri ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={logoUri} width={180} height={50} alt="logo" style={{ objectFit: "contain" }} />
-          ) : (
-            <div style={{ color: "#c8a951", fontSize: 22, fontWeight: 700 }}>
-              ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ
-            </div>
-          )}
-          <div style={{ color: "#c8a951", fontSize: 18 }}>{domain}</div>
-        </div>
-
-        {/* Title */}
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "center",
-            color: "#c8a951",
-            fontSize: 38,
-            fontWeight: 700,
-            textAlign: "center",
-            marginBottom: 6,
-          }}
-        >
-          ਅੱਜ ਦਾ ਹੁਕਮਨਾਮਾ
-        </div>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "center",
-            color: "rgba(255,255,255,0.8)",
-            fontSize: 18,
-            textAlign: "center",
-            marginBottom: 4,
-          }}
-        >
-          ਸ੍ਰੀ ਹਰਿਮੰਦਰ ਸਾਹਿਬ, ਅੰਮ੍ਰਿਤਸਰ
-        </div>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "center",
-            color: "rgba(200,169,81,0.85)",
-            fontSize: 16,
-            textAlign: "center",
-            marginBottom: 20,
-          }}
-        >
-          {`${pageInfo} · ${paDate(d.date)}`}
-        </div>
-
-        <div
-          style={{
-            height: 2,
-            background: "linear-gradient(90deg, transparent, #c8a951, transparent)",
-            marginBottom: 22,
-          }}
-        />
-
-        {/* Complete Hukamnama Verses */}
+        {/* Outer Gold Frame */}
         <div
           style={{
             display: "flex",
             flexDirection: "column",
-            gap: verseGap,
             flex: 1,
-            overflow: "hidden",
+            border: "2px solid rgba(200,169,81,0.45)",
+            borderRadius: 28,
+            padding: "42px 48px",
+            background: "rgba(13, 24, 48, 0.45)",
           }}
         >
-          {d.verses.map((v) => (
-            <div key={v.id} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-              <div
-                style={{
-                  color: "#ffffff",
-                  fontSize: gurmukhiSize,
-                  lineHeight: 1.4,
-                }}
-              >
-                {v.gurmukhi}
+          {/* Top bar: Logo + Website URL */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 28,
+            }}
+          >
+            {logoUri ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={logoUri}
+                width={220}
+                height={62}
+                alt="logo"
+                style={{ objectFit: "contain" }}
+              />
+            ) : (
+              <div style={{ color: "#c8a951", fontSize: 28, fontWeight: 700 }}>
+                ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ
               </div>
-              {showMeaning && v.punjabi && (
+            )}
+            <div style={{ color: "#c8a951", fontSize: 22, fontWeight: 500 }}>{domain}</div>
+          </div>
+
+          {/* Header Block */}
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              marginBottom: 24,
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "center",
+                color: "#c8a951",
+                fontSize: 48,
+                fontWeight: 700,
+                marginBottom: 8,
+              }}
+            >
+              ੴ ਅੱਜ ਦਾ ਹੁਕਮਨਾਮਾ
+            </div>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "center",
+                color: "rgba(255,255,255,0.88)",
+                fontSize: 23,
+                marginBottom: 6,
+              }}
+            >
+              ਸ੍ਰੀ ਹਰਿਮੰਦਰ ਸਾਹਿਬ, ਅੰਮ੍ਰਿਤਸਰ
+            </div>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "center",
+                color: "rgba(200,169,81,0.92)",
+                fontSize: 20,
+              }}
+            >
+              {`${pageInfo} · ${paDate(d.date)}`}
+            </div>
+          </div>
+
+          <div
+            style={{
+              height: 2,
+              background: "linear-gradient(90deg, transparent, #c8a951, transparent)",
+              marginBottom: 24,
+            }}
+          />
+
+          {/* Complete Hukamnama Verses — vertically balanced to avoid empty space */}
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "center",
+              gap: verseGap,
+              flex: 1,
+              overflow: "hidden",
+            }}
+          >
+            {d.verses.map((v) => (
+              <div key={v.id} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 <div
                   style={{
-                    color: "rgba(200,169,81,0.88)",
-                    fontSize: meaningSize,
-                    lineHeight: 1.35,
+                    color: "#ffffff",
+                    fontSize: gurmukhiSize,
+                    fontWeight: 700,
+                    lineHeight: 1.42,
                   }}
                 >
-                  {v.punjabi}
+                  {v.gurmukhi}
                 </div>
-              )}
-            </div>
-          ))}
-        </div>
-
-        {/* Footer */}
-        <div
-          style={{
-            marginTop: 20,
-            borderTop: "1px solid rgba(200,169,81,0.3)",
-            paddingTop: 14,
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-          }}
-        >
-          <div style={{ color: "rgba(255,255,255,0.6)", fontSize: 15 }}>
-            ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ (ਸੈਣੀ ਮਾਜਰਾ) · BaniDB
+                {showMeaning && v.punjabi && (
+                  <div
+                    style={{
+                      color: "rgba(232, 206, 130, 0.92)",
+                      fontSize: meaningSize,
+                      fontWeight: 500,
+                      lineHeight: 1.38,
+                    }}
+                  >
+                    {v.punjabi}
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
-          <div style={{ color: "#c8a951", fontSize: 15 }}>{`${domain}/pa`}</div>
+
+          {/* Footer */}
+          <div
+            style={{
+              marginTop: 24,
+              borderTop: "1px solid rgba(200,169,81,0.35)",
+              paddingTop: 18,
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <div style={{ color: "rgba(255,255,255,0.72)", fontSize: 19 }}>
+              ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ (ਸੈਣੀ ਮਾਜਰਾ) · BaniDB
+            </div>
+            <div style={{ color: "#c8a951", fontSize: 19, fontWeight: 700 }}>
+              {`${domain}/pa`}
+            </div>
+          </div>
         </div>
       </div>
     ),
     {
       width: W,
       height: H,
-      ...(fontData
-        ? {
-            fonts: [
-              {
-                name: "NotoSansGurmukhi",
-                data: fontData,
-                style: "normal",
-                weight: 500,
-              },
-            ],
-          }
-        : {}),
+      ...(fonts.length ? { fonts } : {}),
     },
   );
 
