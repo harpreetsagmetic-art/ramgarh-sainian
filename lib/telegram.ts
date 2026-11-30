@@ -48,25 +48,38 @@ async function sendOne(chatId: string, text: string): Promise<void> {
   throw new Error("Telegram ne bahut zyada requests ki wajah se roka");
 }
 
-// Image URL se photo bhejta hai (Hukamnama card ke liye)
-async function sendPhotoOne(chatId: string, photoUrl: string, caption: string): Promise<void> {
+// Image (URL ya PNG Buffer) se photo bhejta hai (Hukamnama card ke liye)
+async function sendPhotoOne(chatId: string, photo: string | Buffer, caption: string): Promise<void> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) throw new Error("TELEGRAM_BOT_TOKEN set nahi hai");
 
   for (let attempt = 0; attempt < 3; attempt++) {
     let res: Response;
     try {
-      res = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: chatId,
-          photo: photoUrl,
-          caption,
-          parse_mode: "HTML",
-        }),
-        signal: AbortSignal.timeout(15_000),
-      });
+      if (typeof photo === "string") {
+        res = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            chat_id: chatId,
+            photo,
+            caption,
+            parse_mode: "HTML",
+          }),
+          signal: AbortSignal.timeout(15_000),
+        });
+      } else {
+        const form = new FormData();
+        form.append("chat_id", chatId);
+        form.append("photo", new Blob([new Uint8Array(photo)], { type: "image/png" }), "hukamnama.png");
+        form.append("caption", caption);
+        form.append("parse_mode", "HTML");
+        res = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
+          method: "POST",
+          body: form,
+          signal: AbortSignal.timeout(20_000),
+        });
+      }
     } catch {
       throw new Error("Telegram tak pahunch nahi paye (network)");
     }
@@ -89,12 +102,12 @@ async function sendPhotoOne(chatId: string, photoUrl: string, caption: string): 
 }
 
 // Sab chats mein photo bhejta hai
-export async function sendPhoto(photoUrl: string, caption: string): Promise<{ chats: number; sent: number }> {
+export async function sendPhoto(photo: string | Buffer, caption: string): Promise<{ chats: number; sent: number }> {
   const ids = chatIds();
   if (ids.length === 0) throw new Error("TELEGRAM_CHAT_ID set nahi hai");
 
   const results = await Promise.allSettled(
-    ids.map((id) => sendPhotoOne(id, photoUrl, caption)),
+    ids.map((id) => sendPhotoOne(id, photo, caption)),
   );
 
   let sent = 0;
