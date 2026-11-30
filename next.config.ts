@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
-  serverExternalPackages: ["@resvg/resvg-js"],
+  serverExternalPackages: ["@resvg/resvg-js", "harfbuzzjs"],
   async redirects() {
     return [{ source: "/", destination: "/pa", permanent: false }];
   },

@@ -1,7 +1,7 @@
 import type { Hukamnama } from "@/lib/hukamnama";
 import { Resvg } from "@resvg/resvg-js";
+import * as hb from "harfbuzzjs";
 import { promises as fs } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 
 const SITE = (
@@ -12,60 +12,41 @@ const SITE = (
 const W = 1080;
 const H = 1920;
 
-let logoDataUriPromise: Promise<string | null> | null = null;
-let fontFilesPromise: Promise<string[]> | null = null;
+type LoadedFont = {
+  font: hb.Font;
+  upem: number;
+};
 
-function getLogoDataUri(): Promise<string | null> {
-  if (!logoDataUriPromise) {
-    logoDataUriPromise = fs
-      .readFile(path.join(process.cwd(), "public/images/logo-horizontal.png"))
-      .then((buf) => `data:image/png;base64,${buf.toString("base64")}`)
-      .catch(() => null);
-  }
-  return logoDataUriPromise;
+type Assets = {
+  gurmukhi: LoadedFont;
+  latin: LoadedFont;
+  logoUri: string | null;
+};
+
+let assetsPromise: Promise<Assets> | null = null;
+
+async function loadFont(filePath: string): Promise<LoadedFont> {
+  const buf = await fs.readFile(filePath);
+  const blob = new hb.Blob(buf);
+  const face = new hb.Face(blob);
+  const font = new hb.Font(face);
+  const upem = face.upem || 1000;
+  return { font, upem };
 }
 
-async function ensureFontFile(weight: 500 | 700): Promise<string | null> {
-  const dest = path.join(tmpdir(), `noto-sans-gurmukhi-${weight}.ttf`);
-  try {
-    await fs.access(dest);
-    return dest;
-  } catch {
-    // /tmp mein nahi hai, Google Fonts se download karo
+function getAssets(): Promise<Assets> {
+  if (!assetsPromise) {
+    const fontsDir = path.join(process.cwd(), "lib/fonts");
+    assetsPromise = Promise.all([
+      loadFont(path.join(fontsDir, "Lohit-Gurmukhi.ttf")),
+      loadFont(path.join(fontsDir, "Geist-Regular.ttf")),
+      fs
+        .readFile(path.join(process.cwd(), "public/images/logo-horizontal.png"))
+        .then((buf) => `data:image/png;base64,${buf.toString("base64")}`)
+        .catch(() => null),
+    ]).then(([gurmukhi, latin, logoUri]) => ({ gurmukhi, latin, logoUri }));
   }
-  try {
-    const cssRes = await fetch(
-      `https://fonts.googleapis.com/css2?family=Noto+Sans+Gurmukhi:wght@${weight}&display=swap`,
-      {
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Macintosh; U; Intel Mac OS X 10_6_8; de-at) AppleWebKit/533.21.1 (KHTML, like Gecko) Version/5.0.5 Safari/533.21.1",
-        },
-        signal: AbortSignal.timeout(5000),
-      },
-    );
-    if (!cssRes.ok) return null;
-    const css = await cssRes.text();
-    const match = css.match(/src:\s*url\(([^)]+)\)/);
-    const fontUrl = match?.[1];
-    if (!fontUrl) return null;
-    const fontRes = await fetch(fontUrl, { signal: AbortSignal.timeout(8000) });
-    if (!fontRes.ok) return null;
-    const buf = Buffer.from(await fontRes.arrayBuffer());
-    await fs.writeFile(dest, buf);
-    return dest;
-  } catch {
-    return null;
-  }
-}
-
-function getFontFiles(): Promise<string[]> {
-  if (!fontFilesPromise) {
-    fontFilesPromise = Promise.all([ensureFontFile(500), ensureFontFile(700)]).then(
-      (files) => files.filter((f): f is string => Boolean(f)),
-    );
-  }
-  return fontFilesPromise;
+  return assetsPromise;
 }
 
 function paDate(iso: string): string {
@@ -78,25 +59,117 @@ function paDate(iso: string): string {
   });
 }
 
-function esc(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+// HarfBuzz se text ko segments mein split karke shape karta hai (Gurmukhi primary, Latin fallback)
+function isGurmukhiOrCommon(ch: string): boolean {
+  const cp = ch.codePointAt(0) ?? 0;
+  // Gurmukhi block (0A00-0A7F), Danda/Double Danda (0964-0965), Ek Onkar/spaces
+  return (cp >= 0x0a00 && cp <= 0x0a7f) || cp === 0x0964 || cp === 0x0965;
 }
 
-// Word-wrap helper: SVG <text> auto-wrap nahi karta
-function wrapText(text: string, maxChars: number): string[] {
+function splitRuns(text: string): { text: string; useGurmukhi: boolean }[] {
+  const runs: { text: string; useGurmukhi: boolean }[] = [];
+  let cur = "";
+  let curGurmukhi: boolean = true;
+
+  for (const ch of text) {
+    const isSpace = ch === " ";
+    const g: boolean = isSpace ? curGurmukhi : isGurmukhiOrCommon(ch);
+    if (!cur) {
+      cur = ch;
+      curGurmukhi = g;
+    } else if (g === curGurmukhi) {
+      cur += ch;
+    } else {
+      runs.push({ text: cur, useGurmukhi: curGurmukhi });
+      cur = ch;
+      curGurmukhi = g;
+    }
+  }
+  if (cur) runs.push({ text: cur, useGurmukhi: curGurmukhi });
+  return runs;
+}
+
+function shapeRun(lf: LoadedFont, text: string, size: number) {
+  const buf = new hb.Buffer();
+  buf.addText(text);
+  buf.guessSegmentProperties();
+  hb.shape(lf.font, buf);
+  const infos = buf.getGlyphInfos();
+  const pos = buf.getGlyphPositions();
+  const scale = size / lf.upem;
+  const width = pos.reduce((s, p) => s + p.xAdvance, 0) * scale;
+  return { infos, pos, scale, width };
+}
+
+function measureTextWidth(assets: Assets, text: string, size: number): number {
+  let total = 0;
+  for (const run of splitRuns(text)) {
+    const lf = run.useGurmukhi ? assets.gurmukhi : assets.latin;
+    total += shapeRun(lf, run.text, size).width;
+  }
+  return total;
+}
+
+function renderShapedText(
+  assets: Assets,
+  text: string,
+  x: number,
+  y: number,
+  size: number,
+  fill: string,
+  opts: { anchor?: "start" | "middle" | "end"; opacity?: number; bold?: boolean } = {},
+): string {
+  const { anchor = "start", opacity = 1, bold = false } = opts;
+  const runs = splitRuns(text).map((r) => {
+    const lf = r.useGurmukhi ? assets.gurmukhi : assets.latin;
+    return { lf, ...shapeRun(lf, r.text, size) };
+  });
+
+  const totalWidth = runs.reduce((s, r) => s + r.width, 0);
+  let cursorX = x;
+  if (anchor === "middle") cursorX = x - totalWidth / 2;
+  else if (anchor === "end") cursorX = x - totalWidth;
+
+  const paths: string[] = [];
+  const opacityAttr = opacity < 1 ? ` fill-opacity="${opacity}"` : "";
+  // Bold simulation ke liye halki stroke (Lohit-Gurmukhi single weight hai)
+  const strokeAttr = bold
+    ? ` stroke="${fill}" stroke-width="${(size * 0.022).toFixed(2)}" stroke-linejoin="round"`
+    : "";
+
+  for (const r of runs) {
+    let cx = 0;
+    let cy = 0;
+    for (let i = 0; i < r.infos.length; i++) {
+      const gid = r.infos[i].codepoint;
+      if (gid !== 0) {
+        const d = r.lf.font.glyphToPath(gid);
+        if (d) {
+          const gx = (cursorX + (cx + r.pos[i].xOffset) * r.scale).toFixed(2);
+          const gy = (y - (cy + r.pos[i].yOffset) * r.scale).toFixed(2);
+          const sx = r.scale.toFixed(5);
+          const sy = (-r.scale).toFixed(5);
+          paths.push(
+            `<path d="${d}" fill="${fill}"${opacityAttr}${strokeAttr} transform="translate(${gx},${gy}) scale(${sx},${sy})"/>`,
+          );
+        }
+      }
+      cx += r.pos[i].xAdvance;
+      cy += r.pos[i].yAdvance;
+    }
+    cursorX += r.width;
+  }
+  return paths.join("");
+}
+
+function wrapTextExact(assets: Assets, text: string, size: number, maxWidth: number): string[] {
   const words = text.trim().split(/\s+/);
   const lines: string[] = [];
   let cur = "";
   for (const w of words) {
-    if (!cur) {
-      cur = w;
-    } else if (cur.length + 1 + w.length <= maxChars) {
-      cur += " " + w;
+    const candidate = cur ? `${cur} ${w}` : w;
+    if (!cur || measureTextWidth(assets, candidate, size) <= maxWidth) {
+      cur = candidate;
     } else {
       lines.push(cur);
       cur = w;
@@ -112,12 +185,11 @@ type LayoutResult = {
   gLineH: number;
   mLineH: number;
   verseGap: number;
-  showMeaning: boolean;
   blocks: { gLines: string[]; mLines: string[] }[];
   totalHeight: number;
 };
 
-function computeLayout(d: Hukamnama, maxHeight: number): LayoutResult {
+function computeLayout(assets: Assets, d: Hukamnama, maxHeight: number): LayoutResult {
   const contentWidth = 888; // x=96 .. 984
   const candidates: { gSize: number; mSize: number; gap: number; showMeaning: boolean }[] = [
     { gSize: 34, mSize: 23, gap: 22, showMeaning: true },
@@ -125,22 +197,22 @@ function computeLayout(d: Hukamnama, maxHeight: number): LayoutResult {
     { gSize: 27, mSize: 19, gap: 15, showMeaning: true },
     { gSize: 24, mSize: 17, gap: 12, showMeaning: true },
     { gSize: 21, mSize: 15, gap: 10, showMeaning: true },
-    { gSize: 19, mSize: 14, gap: 8, showMeaning: true },
+    { gSize: 18, mSize: 13, gap: 8, showMeaning: true },
     { gSize: 22, mSize: 0, gap: 10, showMeaning: false },
     { gSize: 18, mSize: 0, gap: 8, showMeaning: false },
   ];
 
   for (const c of candidates) {
-    const gLineH = Math.round(c.gSize * 1.45);
-    const mLineH = c.mSize ? Math.round(c.mSize * 1.4) : 0;
-    // Gurmukhi average char width ~ 0.56 * fontSize
-    const gMaxChars = Math.floor(contentWidth / (c.gSize * 0.56));
-    const mMaxChars = c.mSize ? Math.floor(contentWidth / (c.mSize * 0.54)) : 0;
+    const gLineH = Math.round(c.gSize * 1.55);
+    const mLineH = c.mSize ? Math.round(c.mSize * 1.48) : 0;
 
     let totalHeight = 0;
     const blocks = d.verses.map((v, idx) => {
-      const gLines = wrapText(v.gurmukhi, gMaxChars);
-      const mLines = c.showMeaning && v.punjabi ? wrapText(v.punjabi, mMaxChars) : [];
+      const gLines = wrapTextExact(assets, v.gurmukhi, c.gSize, contentWidth);
+      const mLines =
+        c.showMeaning && v.punjabi
+          ? wrapTextExact(assets, v.punjabi, c.mSize, contentWidth)
+          : [];
       totalHeight += gLines.length * gLineH;
       if (mLines.length) totalHeight += 4 + mLines.length * mLineH;
       if (idx < d.verses.length - 1) totalHeight += c.gap;
@@ -154,7 +226,6 @@ function computeLayout(d: Hukamnama, maxHeight: number): LayoutResult {
         gLineH,
         mLineH,
         verseGap: c.gap,
-        showMeaning: c.showMeaning,
         blocks,
         totalHeight,
       };
@@ -165,16 +236,16 @@ function computeLayout(d: Hukamnama, maxHeight: number): LayoutResult {
 }
 
 export async function renderHukamnamaImage(d: Hukamnama): Promise<Buffer> {
-  const [logoUri, fontFiles] = await Promise.all([getLogoDataUri(), getFontFiles()]);
+  const assets = await getAssets();
 
-  const pageInfo = [`ਅੰਗ ${d.pageNo}`, d.raag.pa, d.writer].filter(Boolean).join("  ·  ");
+  const pageInfo = [`ਅੰਗ ${d.pageNo}`, d.raag.pa, d.writer].filter(Boolean).join(" · ");
   const domain = SITE.replace(/^https?:\/\//, "");
 
-  const bodyTop = 385;
+  const bodyTop = 380;
   const bodyBottom = 1765;
   const maxBodyHeight = bodyBottom - bodyTop;
 
-  const layout = computeLayout(d, maxBodyHeight);
+  const layout = computeLayout(assets, d, maxBodyHeight);
   let y = bodyTop + Math.max(0, Math.floor((maxBodyHeight - layout.totalHeight) / 2));
 
   const verseSvgParts: string[] = [];
@@ -184,7 +255,7 @@ export async function renderHukamnamaImage(d: Hukamnama): Promise<Buffer> {
       y += layout.gLineH;
       if (y <= bodyBottom) {
         verseSvgParts.push(
-          `<text x="96" y="${y}" font-size="${layout.gSize}" font-weight="700" fill="#ffffff">${esc(line)}</text>`,
+          renderShapedText(assets, line, 96, y, layout.gSize, "#ffffff", { bold: true }),
         );
       }
     }
@@ -194,7 +265,7 @@ export async function renderHukamnamaImage(d: Hukamnama): Promise<Buffer> {
         y += layout.mLineH;
         if (y <= bodyBottom) {
           verseSvgParts.push(
-            `<text x="96" y="${y}" font-size="${layout.mSize}" font-weight="500" fill="#e8ce82" fill-opacity="0.92">${esc(line)}</text>`,
+            renderShapedText(assets, line, 96, y, layout.mSize, "#e8ce82", { opacity: 0.92 }),
           );
         }
       }
@@ -204,9 +275,9 @@ export async function renderHukamnamaImage(d: Hukamnama): Promise<Buffer> {
     }
   }
 
-  const logoElement = logoUri
-    ? `<image href="${logoUri}" x="92" y="82" width="220" height="62" preserveAspectRatio="xMinYMid meet" />`
-    : `<text x="92" y="122" font-size="28" font-weight="700" fill="#c8a951">ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ</text>`;
+  const logoElement = assets.logoUri
+    ? `<image href="${assets.logoUri}" x="92" y="82" width="220" height="62" preserveAspectRatio="xMinYMid meet" />`
+    : renderShapedText(assets, "ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ", 92, 122, 28, "#c8a951", { bold: true });
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs>
@@ -225,32 +296,25 @@ export async function renderHukamnamaImage(d: Hukamnama): Promise<Buffer> {
   <rect width="${W}" height="${H}" fill="url(#bg)" />
   <rect x="44" y="44" width="992" height="1832" rx="28" fill="#0d1830" fill-opacity="0.45" stroke="#c8a951" stroke-opacity="0.45" stroke-width="2" />
 
-  <g font-family="Noto Sans Gurmukhi, sans-serif">
-    ${logoElement}
-    <text x="988" y="122" text-anchor="end" font-size="22" font-weight="500" fill="#c8a951">${esc(domain)}</text>
+  ${logoElement}
+  ${renderShapedText(assets, domain, 988, 120, 22, "#c8a951", { anchor: "end" })}
 
-    <text x="540" y="218" text-anchor="middle" font-size="48" font-weight="700" fill="#c8a951">ੴ ਅੱਜ ਦਾ ਹੁਕਮਨਾਮਾ</text>
-    <text x="540" y="264" text-anchor="middle" font-size="24" font-weight="500" fill="#ffffff" fill-opacity="0.9">ਸ੍ਰੀ ਅੰਮ੍ਰਿਤਸਰ ਸਾਹਿਬ</text>
-    <text x="540" y="302" text-anchor="middle" font-size="20" font-weight="500" fill="#c8a951" fill-opacity="0.92">${esc(`${pageInfo} · ${paDate(d.date)}`)}</text>
+  ${renderShapedText(assets, "ੴ ਅੱਜ ਦਾ ਹੁਕਮਨਾਮਾ", 540, 218, 48, "#c8a951", { anchor: "middle", bold: true })}
+  ${renderShapedText(assets, "ਸ੍ਰੀ ਅੰਮ੍ਰਿਤਸਰ ਸਾਹਿਬ", 540, 266, 25, "#ffffff", { anchor: "middle", opacity: 0.92 })}
+  ${renderShapedText(assets, `${pageInfo} · ${paDate(d.date)}`, 540, 306, 20, "#c8a951", { anchor: "middle", opacity: 0.92 })}
 
-    <rect x="96" y="336" width="888" height="2" fill="url(#divider)" />
+  <rect x="96" y="338" width="888" height="2" fill="url(#divider)" />
 
-    ${verseSvgParts.join("\n    ")}
+  ${verseSvgParts.join("\n  ")}
 
-    <line x1="96" y1="1790" x2="984" y2="1790" stroke="#c8a951" stroke-opacity="0.35" stroke-width="1" />
-    <text x="96" y="1834" font-size="19" font-weight="500" fill="#ffffff" fill-opacity="0.72">ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ (ਸੈਣੀ ਮਾਜਰਾ) · BaniDB</text>
-    <text x="984" y="1834" text-anchor="end" font-size="19" font-weight="700" fill="#c8a951">${esc(`${domain}/pa`)}</text>
-  </g>
+  <line x1="96" y1="1790" x2="984" y2="1790" stroke="#c8a951" stroke-opacity="0.35" stroke-width="1" />
+  ${renderShapedText(assets, "ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ (ਸੈਣੀ ਮਾਜਰਾ) · BaniDB", 96, 1834, 19, "#ffffff", { opacity: 0.75 })}
+  ${renderShapedText(assets, `${domain}/pa`, 984, 1834, 19, "#c8a951", { anchor: "end", bold: true })}
 </svg>`;
 
   const resvg = new Resvg(svg, {
     fitTo: { mode: "width", value: W },
-    font: {
-      fontFiles,
-      loadSystemFonts: fontFiles.length === 0,
-      defaultFontFamily: "Noto Sans Gurmukhi",
-      sansSerifFamily: "Noto Sans Gurmukhi",
-    },
+    font: { loadSystemFonts: false },
   });
 
   return resvg.render().asPng();
