@@ -1,0 +1,46 @@
+name: Hukamnama Auto-Retry Cron
+
+on:
+  schedule:
+    # Every 10 minutes between 22:00-23:50 UTC (3:30-5:20 AM IST) and 00:00-04:50 UTC (5:30-10:20 AM IST)
+    - cron: "*/10 22-23 * * *"
+    - cron: "*/10 0-4 * * *"
+  workflow_dispatch:
+
+jobs:
+  send-hukamnama:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get IST Hukamnama Date
+        id: date
+        run: |
+          # Hukamnama day rolls over at 04:00 AM IST (UTC+5:30 - 4h = UTC+1:30)
+          IST_DATE=$(date -u -d "+90 minutes" +"%Y-%m-%d")
+          echo "ist_date=$IST_DATE" >> "$GITHUB_OUTPUT"
+
+      - name: Check if already sent today
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: .hukam-sent
+          key: hukam-sent-${{ steps.date.outputs.ist_date }}
+
+      - name: Trigger Hukamnama Cron
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          RESPONSE=$(curl -s -w "\n%{http_code}" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "https://www.ramgarhsainian.site/api/cron/hukamnama")
+          HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
+          BODY=$(echo "$RESPONSE" | sed '$d')
+          echo "HTTP $HTTP_CODE: $BODY"
+
+          if echo "$BODY" | grep -qE '"status":"(sent|already_sent)"'; then
+            echo "${{ steps.date.outputs.ist_date }}" > .hukam-sent
+            echo "Hukamnama sent for ${{ steps.date.outputs.ist_date }}"
+          elif [ "$HTTP_CODE" -eq 202 ]; then
+            echo "Not ready yet; will retry in 10 minutes."
+          else
+            echo "Unexpected response"
+            exit 1
+          fi
