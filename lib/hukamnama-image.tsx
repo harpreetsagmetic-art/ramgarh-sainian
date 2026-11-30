@@ -117,6 +117,8 @@ export async function renderHukamnamaImage(d: Hukamnama): Promise<Buffer> {
         {/* Title */}
         <div
           style={{
+            display: "flex",
+            justifyContent: "center",
             color: "#c8a951",
             fontSize: 38,
             fontWeight: 700,
@@ -128,6 +130,8 @@ export async function renderHukamnamaImage(d: Hukamnama): Promise<Buffer> {
         </div>
         <div
           style={{
+            display: "flex",
+            justifyContent: "center",
             color: "rgba(255,255,255,0.8)",
             fontSize: 18,
             textAlign: "center",
@@ -138,13 +142,15 @@ export async function renderHukamnamaImage(d: Hukamnama): Promise<Buffer> {
         </div>
         <div
           style={{
+            display: "flex",
+            justifyContent: "center",
             color: "rgba(200,169,81,0.85)",
             fontSize: 16,
             textAlign: "center",
             marginBottom: 20,
           }}
         >
-          {pageInfo} · {paDate(d.date)}
+          {`${pageInfo} · ${paDate(d.date)}`}
         </div>
 
         <div
@@ -205,7 +211,7 @@ export async function renderHukamnamaImage(d: Hukamnama): Promise<Buffer> {
           <div style={{ color: "rgba(255,255,255,0.6)", fontSize: 15 }}>
             ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ (ਸੈਣੀ ਮਾਜਰਾ) · BaniDB
           </div>
-          <div style={{ color: "#c8a951", fontSize: 15 }}>{domain}/pa</div>
+          <div style={{ color: "#c8a951", fontSize: 15 }}>{`${domain}/pa`}</div>
         </div>
       </div>
     ),
