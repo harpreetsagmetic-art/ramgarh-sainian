@@ -19,6 +19,7 @@
 
 import { hukamDay } from "@/lib/ist";
 import { loadHukamnama } from "@/lib/hukamnama";
+import { renderHukamnamaImage } from "@/lib/hukamnama-image";
 import { sendMessages, sendPhoto } from "@/lib/telegram";
 import { NextResponse, type NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
@@ -176,9 +177,10 @@ export async function GET(req: NextRequest) {
 
   // 5. Send to Telegram
   try {
-    // Pehle image card bhejo (caption ke saath)
-    await sendPhoto(imageUrl, caption);
-    console.log(`[hukamnama-cron] Photo bheji (${today})`);
+    // Seedha PNG buffer banao aur Telegram ko upload karo (URL fetch par depend nahi)
+    const imageBuffer = await renderHukamnamaImage(h);
+    await sendPhoto(imageBuffer, caption);
+    console.log(`[hukamnama-cron] Photo bheji (${today}, ${imageBuffer.byteLength} bytes)`);
 
     // Phir poora Hukamnama text (copy karne ke liye)
     await sendMessages([textMsg]);
