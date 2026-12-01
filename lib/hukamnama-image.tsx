@@ -26,6 +26,9 @@ type LayoutResult = {
 function computeLayout(assets: SvgAssets, d: Hukamnama, maxHeight: number): LayoutResult {
   const contentWidth = 888; // x=96 .. 984
   const candidates: { gSize: number; mSize: number; gap: number; showMeaning: boolean }[] = [
+    { gSize: 44, mSize: 30, gap: 30, showMeaning: true },
+    { gSize: 40, mSize: 27, gap: 26, showMeaning: true },
+    { gSize: 37, mSize: 25, gap: 24, showMeaning: true },
     { gSize: 34, mSize: 23, gap: 22, showMeaning: true },
     { gSize: 30, mSize: 21, gap: 18, showMeaning: true },
     { gSize: 27, mSize: 19, gap: 15, showMeaning: true },
