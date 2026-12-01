@@ -1,12 +1,40 @@
 import Container from "@/components/Container";
+import JsonLd from "@/components/JsonLd";
 import NriSection from "@/components/NriSection";
 import PageBanner from "@/components/PageBanner";
 import VillageMapCard from "@/components/VillageMapCard";
 import { labels, pick, village } from "@/lib/content";
 import { admin, census, dataSources, projection, villageAbout, x } from "@/lib/extra";
 import { getDictionary, isLocale } from "@/lib/i18n";
+import { breadcrumbJsonLd, buildMetadata } from "@/lib/seo";
 import { User } from "lucide-react";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  if (!isLocale(locale)) return {};
+  const t = getDictionary(locale);
+  return buildMetadata({
+    locale,
+    path: "/village",
+    title: t.nav.village,
+    description: pick(locale, village.about),
+    keywords: [
+      "Ramgarh Sainian",
+      "Saini Majra",
+      "Fatehgarh Sahib",
+      "Chuni Kalan",
+      "Punjab Village",
+      "ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ",
+      "ਸੈਣੀ ਮਾਜਰਾ",
+    ],
+  });
+}
 
 export default async function VillagePage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
@@ -33,6 +61,7 @@ export default async function VillagePage({ params }: { params: Promise<{ locale
 
   return (
     <>
+      <JsonLd data={breadcrumbJsonLd(locale, [{ name: t.nav.village, path: "/village" }])} />
       <PageBanner title={t.nav.village} subtitle={t.site.location} image="/images/hero.jpg" />
       <Container className="space-y-10 py-8">
         {/* About */}

@@ -1,13 +1,45 @@
 import CalendarList from "@/components/CalendarList";
 import Container from "@/components/Container";
+import JsonLd from "@/components/JsonLd";
 import PageBanner from "@/components/PageBanner";
 import { x } from "@/lib/extra";
 import { fmtFull, istDate, toItems } from "@/lib/gurpurab";
 import { isLocale } from "@/lib/i18n";
 import { getMeta, getRange } from "@/lib/jantri";
+import { breadcrumbJsonLd, buildMetadata } from "@/lib/seo";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 export const revalidate = 3600;
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  if (!isLocale(locale)) return {};
+  return buildMetadata({
+    locale,
+    path: "/calendar",
+    title: x.calendarTitle[locale],
+    description: x.calendarSub[locale],
+    keywords: [
+      "Nanakshahi Calendar",
+      "Sangrand",
+      "Puranmashi",
+      "Massia",
+      "Dasvi",
+      "Gurpurab",
+      "Ramgarh Sainian",
+      "ਨਾਨਕਸ਼ਾਹੀ ਕੈਲੰਡਰ",
+      "ਸੰਗਰਾਂਦ",
+      "ਪੂਰਨਮਾਸ਼ੀ",
+      "ਮੱਸਿਆ",
+      "ਦਸਵੀਂ",
+    ],
+  });
+}
 
 export default async function CalendarPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
@@ -25,6 +57,7 @@ export default async function CalendarPage({ params }: { params: Promise<{ local
 
   return (
     <>
+      <JsonLd data={breadcrumbJsonLd(locale, [{ name: x.calendarTitle[locale], path: "/calendar" }])} />
       <PageBanner title={x.calendarTitle[locale]} subtitle={x.calendarSub[locale]} image="/images/hero.jpg" />
       <Container className="space-y-4 py-8">
         {last && (
