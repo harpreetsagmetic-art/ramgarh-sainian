@@ -1,4 +1,5 @@
-import { sendMessages, validateText } from "@/lib/telegram";
+import { renderDigestImage } from "@/lib/digest-image";
+import { sendMessages, sendPhoto, validateText } from "@/lib/telegram";
 import { buildDigest, buildHukamnama } from "@/lib/telegram-messages";
 import { NextResponse, type NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
@@ -66,8 +67,21 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: false, sent: 0, skipped }, { status: 503 });
     }
 
+    let photoSent = 0;
+    if (part === "all" || part === "digest") {
+      try {
+        const digestImg = await renderDigestImage(date);
+        const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.ramgarhsainian.site").replace(/\/$/, "");
+        const caption = `🙏 <b>ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ · ਅੱਜ ਦੀ ਜਾਣਕਾਰੀ</b>\n🗓 ਗੁਰਪੁਰਬ, ਸੰਗਰਾਂਦ, ਇਤਿਹਾਸ ਤੇ ਮੌਸਮ\n🌐 <a href="${site}/pa/calendar">${site.replace("https://", "")}/pa/calendar</a>`;
+        const photoRes = await sendPhoto(digestImg, caption);
+        photoSent = photoRes.sent;
+      } catch (e) {
+        console.warn("[telegram] digest image nahi gayi, text phir bhi jayega:", e instanceof Error ? e.message : e);
+      }
+    }
+
     const result = await sendMessages(messages.map((m) => m.text));
-    return NextResponse.json({ ok: true, ...result, skipped });
+    return NextResponse.json({ ok: true, photoSent, ...result, skipped });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "pata nahi";
     console.error("[telegram] fail:", msg);
