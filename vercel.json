@@ -4,6 +4,10 @@
     {
       "path": "/api/cron/telegram?part=digest",
       "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/cron/hukamnama",
+      "schedule": "15 2 * * *"
     }
   ]
 }
