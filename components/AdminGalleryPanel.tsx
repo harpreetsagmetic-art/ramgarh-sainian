@@ -15,6 +15,7 @@ import {
   ImagePlus,
   Loader2,
   Lock,
+  Pencil,
   Search,
   Sparkles,
   Trash2,
@@ -98,6 +99,11 @@ export default function AdminGalleryPanel() {
   const [errorMsg, setErrorMsg] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editCategory, setEditCategory] = useState<GalleryCategory>("gurudwara");
+  const [editTitlePa, setEditTitlePa] = useState("");
+  const [editTitleEn, setEditTitleEn] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const loadImages = useCallback(async () => {
     if (!supabase) return;
@@ -253,6 +259,42 @@ export default function AdminGalleryPanel() {
     await navigator.clipboard.writeText(img.image_url).catch(() => null);
     setCopiedId(img.id);
     setTimeout(() => setCopiedId((cur) => (cur === img.id ? null : cur)), 1500);
+  }
+
+  function startEdit(img: GalleryImage) {
+    setEditingId(img.id);
+    setEditCategory(img.category);
+    setEditTitlePa(img.title_pa);
+    setEditTitleEn(img.title_en);
+    setErrorMsg("");
+  }
+
+  async function saveEdit(id: string) {
+    if (!supabase || !session) return;
+    setSavingEdit(true);
+    setErrorMsg("");
+    try {
+      const nextPa = editTitlePa.trim();
+      const nextEn = editTitleEn.trim();
+      const { error } = await supabase
+        .from("gallery_images")
+        .update({ category: editCategory, title_pa: nextPa, title_en: nextEn })
+        .eq("id", id);
+      if (error) throw error;
+      await revalidateGallery(session.access_token);
+      setImages((prev) =>
+        prev.map((item) =>
+          item.id === id
+            ? { ...item, category: editCategory, title_pa: nextPa, title_en: nextEn }
+            : item,
+        ),
+      );
+      setEditingId(null);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Update failed");
+    } finally {
+      setSavingEdit(false);
+    }
   }
 
   const visibleImages = useMemo(() => {
@@ -590,6 +632,14 @@ export default function AdminGalleryPanel() {
                       <div className="flex shrink-0 items-center">
                         <button
                           type="button"
+                          onClick={() => startEdit(img)}
+                          aria-label="Edit photo"
+                          className="rounded-lg p-1.5 text-navy/60 hover:bg-slate-100"
+                        >
+                          <Pencil size={15} />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => handleCopyUrl(img)}
                           aria-label="Copy image URL"
                           className="rounded-lg p-1.5 text-navy/60 hover:bg-slate-100"
@@ -615,6 +665,52 @@ export default function AdminGalleryPanel() {
                         </button>
                       </div>
                     </div>
+                    {editingId === img.id && (
+                      <div className="space-y-2 border-t border-navy/10 bg-slate-50 p-2.5">
+                        <select
+                          value={editCategory}
+                          onChange={(e) => setEditCategory(e.target.value as GalleryCategory)}
+                          className="w-full rounded-lg border border-navy/15 bg-white px-2 py-1.5 text-xs outline-none focus:border-navy"
+                        >
+                          {GALLERY_CATEGORIES.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.en} ({c.pa})
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="text"
+                          placeholder="Punjabi caption"
+                          value={editTitlePa}
+                          onChange={(e) => setEditTitlePa(e.target.value)}
+                          className="w-full rounded-lg border border-navy/15 bg-white px-2 py-1.5 text-xs outline-none focus:border-navy"
+                        />
+                        <input
+                          type="text"
+                          placeholder="English caption"
+                          value={editTitleEn}
+                          onChange={(e) => setEditTitleEn(e.target.value)}
+                          className="w-full rounded-lg border border-navy/15 bg-white px-2 py-1.5 text-xs outline-none focus:border-navy"
+                        />
+                        <div className="flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => saveEdit(img.id)}
+                            disabled={savingEdit}
+                            className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-navy py-1.5 text-xs font-semibold text-gold disabled:opacity-50"
+                          >
+                            {savingEdit ? <Loader2 size={12} className="animate-spin" /> : "Save"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingId(null)}
+                            className="rounded-lg border border-navy/15 bg-white px-2.5 py-1.5 text-xs text-navy/70"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
