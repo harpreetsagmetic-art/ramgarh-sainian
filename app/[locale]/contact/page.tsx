@@ -1,9 +1,28 @@
 import Container from "@/components/Container";
+import JsonLd from "@/components/JsonLd";
 import PageBanner from "@/components/PageBanner";
 import { emergency, labels, pick, site } from "@/lib/content";
 import { getDictionary, isLocale } from "@/lib/i18n";
+import { breadcrumbJsonLd, buildMetadata } from "@/lib/seo";
 import { MapPin, Phone } from "lucide-react";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  if (!isLocale(locale)) return {};
+  const t = getDictionary(locale);
+  return buildMetadata({
+    locale,
+    path: "/contact",
+    title: t.nav.contact,
+    description: `${t.site.name} — ${t.site.location}`,
+  });
+}
 
 export default async function ContactPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
@@ -12,6 +31,7 @@ export default async function ContactPage({ params }: { params: Promise<{ locale
 
   return (
     <>
+      <JsonLd data={breadcrumbJsonLd(locale, [{ name: t.nav.contact, path: "/contact" }])} />
       <PageBanner title={t.nav.contact} subtitle={t.site.location} />
       <Container className="space-y-10 py-8">
         <section className="space-y-3">

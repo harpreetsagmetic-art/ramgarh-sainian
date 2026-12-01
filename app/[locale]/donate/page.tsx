@@ -1,10 +1,36 @@
 import Container from "@/components/Container";
+import JsonLd from "@/components/JsonLd";
 import PageBanner from "@/components/PageBanner";
 import UpiPay from "@/components/UpiPay";
 import { labels, pick, site } from "@/lib/content";
 import { x } from "@/lib/extra";
 import { getDictionary, isLocale } from "@/lib/i18n";
+import { breadcrumbJsonLd, buildMetadata } from "@/lib/seo";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  if (!isLocale(locale)) return {};
+  const t = getDictionary(locale);
+  return buildMetadata({
+    locale,
+    path: "/donate",
+    title: t.home.donateTitle,
+    description: t.home.donateText,
+    keywords: [
+      "Donate Gurudwara Sahib Ramgarh Sainian",
+      "Daswandh",
+      "Seva",
+      "ਦਸਵੰਧ",
+      "ਸੇਵਾ ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ",
+    ],
+  });
+}
 
 export default async function DonatePage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
@@ -13,6 +39,7 @@ export default async function DonatePage({ params }: { params: Promise<{ locale:
 
   return (
     <>
+      <JsonLd data={breadcrumbJsonLd(locale, [{ name: t.home.donateTitle, path: "/donate" }])} />
       <PageBanner title={t.home.donateTitle} subtitle={t.home.donateText} />
       <Container className="max-w-lg space-y-10 py-8">
                 <UpiPay

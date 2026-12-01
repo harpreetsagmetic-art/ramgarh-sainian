@@ -1,4 +1,5 @@
 import Container from "@/components/Container";
+import JsonLd from "@/components/JsonLd";
 import LivePlayer from "@/components/LivePlayer";
 import PageBanner from "@/components/PageBanner";
 import { pick } from "@/lib/content";
@@ -10,10 +11,34 @@ import {
   liveEmbedUrl,
   liveWatchUrl,
 } from "@/lib/live";
+import { breadcrumbJsonLd, buildMetadata } from "@/lib/seo";
 import { ExternalLink, Play } from "lucide-react";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 export const revalidate = 900;
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  if (!isLocale(locale)) return {};
+  return buildMetadata({
+    locale,
+    path: "/live",
+    title: pick(locale, x.liveTitle),
+    description: pick(locale, x.liveFrom),
+    keywords: [
+      "Live Kirtan",
+      "Gurudwara Sahib Live",
+      "Ramgarh Sainian Live",
+      "ਲਾਈਵ ਕੀਰਤਨ",
+      "ਗੁਰਦੁਆਰਾ ਸਾਹਿਬ ਲਾਈਵ",
+    ],
+  });
+}
 
 export default async function LivePage({
   params,
@@ -36,6 +61,7 @@ export default async function LivePage({
 
   return (
     <>
+      <JsonLd data={breadcrumbJsonLd(locale, [{ name: pick(locale, x.liveTitle), path: "/live" }])} />
       <PageBanner
         title={pick(locale, x.liveTitle)}
         subtitle={pick(locale, x.liveFrom)}
