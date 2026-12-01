@@ -5,6 +5,7 @@ import { getDay } from "@/lib/jantri";
 import {
   DOMAIN,
   getSvgAssets,
+  measureTextWidth,
   paDate,
   renderShapedText,
   renderSvgToPng,
@@ -32,10 +33,18 @@ const addDays = (iso: string, n: number) =>
     .toISOString()
     .slice(0, 10);
 
+type SectionLine = {
+  datePrefix?: string;
+  dateColor?: string;
+  text: string;
+  sub?: string;
+  color?: string;
+};
+
 type Section = {
   title: string;
   accent: string;
-  lines: { text: string; sub?: string; color?: string }[];
+  lines: SectionLine[];
 };
 
 async function collectDigestSections(todayIso: string): Promise<{
@@ -69,8 +78,11 @@ async function collectDigestSections(todayIso: string): Promise<{
   // 1. Today's Events (Gurpurab, Sangrand, Puranmashi, Massia, Dasvi, etc.)
   const eventLines: Section["lines"] = todayEvents.length
     ? todayEvents.map((i) => ({
-        text: `[${KIND_TAG[i.kind]}] ${i.name.pa}${i.estimated ? " (ਅੰਦਾਜ਼ਨ)" : ""}`,
+        datePrefix: `${KIND_TAG[i.kind]} · `,
+        dateColor: "#fbbf24",
+        text: `${i.name.pa}${i.estimated ? " (ਅੰਦਾਜ਼ਨ)" : ""}`,
         sub: i.name.en && i.name.en !== i.name.pa ? i.name.en : undefined,
+        color: "#ffffff",
       }))
     : [{ text: "ਅੱਜ ਕੋਈ ਖ਼ਾਸ ਦਿਹਾੜਾ ਨਹੀਂ ਹੈ।", color: "#cbd5e1" }];
 
@@ -80,13 +92,13 @@ async function collectDigestSections(todayIso: string): Promise<{
     const firstSentence =
       (gNote.text.match(/[^।.!?]+[।.!?]*/) ?? [gNote.text])[0]?.trim() ?? "";
     if (firstSentence) {
-      eventLines.push({ text: firstSentence, color: "#e8ce82" });
+      eventLines.push({ text: firstSentence, color: "#fde68a" });
     }
   }
 
   sections.push({
     title: "ਅੱਜ ਦੇ ਦਿਹਾੜੇ",
-    accent: "#c8a951",
+    accent: "#fbbf24",
     lines: eventLines,
   });
 
@@ -98,6 +110,7 @@ async function collectDigestSections(todayIso: string): Promise<{
       lines: todayHistory.map((i) => ({
         text: i.name.pa,
         sub: i.name.en && i.name.en !== i.name.pa ? i.name.en : undefined,
+        color: "#f8fafc",
       })),
     });
   }
@@ -105,11 +118,14 @@ async function collectDigestSections(todayIso: string): Promise<{
   // 3. Tomorrow's Reminder
   if (tomorrowAll.length) {
     sections.push({
-      title: `ਕੱਲ੍ਹ ਲਈ ਯਾਦ ਪੱਤਰ (${paDate(tomorrowIso, false)})`,
-      accent: "#f59e0b",
+      title: `ਕੱਲ੍ਹ ਲਈ ਯਾਦ ਪੱਤਰ · ${paDate(tomorrowIso, false)}`,
+      accent: "#fb923c",
       lines: tomorrowAll.slice(0, 4).map((i: CalItem) => ({
-        text: `[${KIND_TAG[i.kind]}] ${i.name.pa}`,
+        datePrefix: `${KIND_TAG[i.kind]} · `,
+        dateColor: "#fdba74",
+        text: i.name.pa,
         sub: i.name.en && i.name.en !== i.name.pa ? i.name.en : undefined,
+        color: "#ffffff",
       })),
     });
   }
@@ -123,7 +139,10 @@ async function collectDigestSections(todayIso: string): Promise<{
       // Skip tomorrow items if already shown above
       if (d.gregorian === tomorrowIso && tomorrowAll.length) continue;
       upcomingLines.push({
-        text: `${paDate(d.gregorian, false)} — [${KIND_TAG[i.kind]}] ${i.name.pa}`,
+        datePrefix: `${paDate(d.gregorian, false)} · `,
+        dateColor: "#38bdf8",
+        text: `[${KIND_TAG[i.kind]}] ${i.name.pa}`,
+        color: "#f8fafc",
       });
     }
     if (upcomingLines.length >= 6) break;
@@ -132,7 +151,7 @@ async function collectDigestSections(todayIso: string): Promise<{
   if (upcomingLines.length) {
     sections.push({
       title: "ਆਉਣ ਵਾਲੇ ਦਿਹਾੜੇ ਤੇ ਇਤਿਹਾਸ",
-      accent: "#a78bfa",
+      accent: "#c084fc",
       lines: upcomingLines,
     });
   }
@@ -144,13 +163,18 @@ async function collectDigestSections(todayIso: string): Promise<{
     const info = weatherInfo(c.code, c.isDay);
     const weatherLines: Section["lines"] = [
       {
-        text: `${info.text.pa} · ${Math.round(c.temp)}°C (ਅੱਜ ${Math.round(w0.min)}°–${Math.round(w0.max)}°C) · ਮੀਂਹ ${Math.round(w0.rainProb)}%`,
+        datePrefix: `${Math.round(c.temp)}°C · `,
+        dateColor: "#34d399",
+        text: `${info.text.pa} (ਅੱਜ ${Math.round(w0.min)}°–${Math.round(w0.max)}°C) · ਮੀਂਹ ${Math.round(w0.rainProb)}%`,
+        color: "#ffffff",
       },
     ];
     if (weather.aqi) {
       weatherLines.push({
-        text: `ਹਵਾ ਗੁਣਵੱਤਾ (AQI): ${Math.round(weather.aqi.us)} · ${aqiInfo(weather.aqi.us).label.pa}`,
-        color: "#cbd5e1",
+        datePrefix: `AQI ${Math.round(weather.aqi.us)} · `,
+        dateColor: "#6ee7b7",
+        text: `ਹਵਾ ਗੁਣਵੱਤਾ: ${aqiInfo(weather.aqi.us).label.pa}`,
+        color: "#e2e8f0",
       });
     }
     sections.push({
@@ -171,70 +195,172 @@ function drawSections(
 ): string {
   const cardX = 88;
   const cardW = 904;
-  const textX = 114;
-  const textW = 852;
+  const textX = 116;
+  const textW = 848;
+  const maxHeight = maxY - startY;
 
-  const titleSize = 23;
-  const mainSize = 22;
-  const subSize = 16;
-  const mainLineH = 33;
-  const subLineH = 24;
-  const sectionGap = 20;
+  const scales = [
+    { titleSize: 28, mainSize: 29, subSize: 20, padTop: 22, padBot: 22, itemGap: 14, minGap: 24 },
+    { titleSize: 26, mainSize: 26, subSize: 18, padTop: 20, padBot: 20, itemGap: 12, minGap: 20 },
+    { titleSize: 24, mainSize: 24, subSize: 17, padTop: 18, padBot: 18, itemGap: 10, minGap: 18 },
+    { titleSize: 23, mainSize: 22, subSize: 16, padTop: 16, padBot: 16, itemGap: 9, minGap: 16 },
+    { titleSize: 21, mainSize: 20, subSize: 15, padTop: 14, padBot: 14, itemGap: 8, minGap: 14 },
+  ];
+
+  type RenderedLine = {
+    datePrefix?: string;
+    dateColor?: string;
+    main: string[];
+    sub: string[];
+    color: string;
+  };
+
+  type MeasuredSection = {
+    sec: Section;
+    cardH: number;
+    titleYOffset: number;
+    bodyStartOffset: number;
+    mainLineH: number;
+    subLineH: number;
+    itemGap: number;
+    renderedLines: RenderedLine[];
+  };
+
+  let chosen: {
+    scale: (typeof scales)[number];
+    items: MeasuredSection[];
+    totalCardsH: number;
+  } | null = null;
+
+  for (const s of scales) {
+    const mainLineH = Math.round(s.mainSize * 1.48);
+    const subLineH = Math.round(s.subSize * 1.42);
+    const titleH = Math.round(s.titleSize * 1.45);
+    const items: MeasuredSection[] = [];
+    let totalCardsH = 0;
+
+    for (const sec of sections) {
+      const renderedLines: RenderedLine[] = [];
+      let bodyH = 0;
+      for (let idx = 0; idx < sec.lines.length; idx++) {
+        const l = sec.lines[idx];
+        const fullText = l.datePrefix ? `${l.datePrefix}${l.text}` : l.text;
+        const main = wrapTextExact(assets, fullText, s.mainSize, textW);
+        const sub = l.sub ? wrapTextExact(assets, l.sub, s.subSize, textW) : [];
+        bodyH += main.length * mainLineH + (sub.length ? sub.length * subLineH + 2 : 0);
+        if (idx < sec.lines.length - 1) bodyH += s.itemGap;
+        renderedLines.push({
+          datePrefix: l.datePrefix,
+          dateColor: l.dateColor,
+          main,
+          sub,
+          color: l.color ?? "#ffffff",
+        });
+      }
+      const cardH = s.padTop + titleH + 8 + bodyH + s.padBot;
+      totalCardsH += cardH;
+      items.push({
+        sec,
+        cardH,
+        titleYOffset: s.padTop + s.titleSize,
+        bodyStartOffset: s.padTop + titleH + 6,
+        mainLineH,
+        subLineH,
+        itemGap: s.itemGap,
+        renderedLines,
+      });
+    }
+
+    const minTotal = totalCardsH + Math.max(0, items.length - 1) * s.minGap;
+    if (minTotal <= maxHeight || s === scales[scales.length - 1]) {
+      chosen = { scale: s, items, totalCardsH };
+      break;
+    }
+  }
+
+  if (!chosen) return "";
+
+  const { scale, items, totalCardsH } = chosen;
+  // Extra vertical space ko cards ke beech evenly distribute karo (zero empty void)
+  const remaining = Math.max(0, maxHeight - totalCardsH);
+  const gap =
+    items.length > 1
+      ? Math.min(48, Math.max(scale.minGap, Math.floor(remaining / (items.length - 1))))
+      : 0;
+  const usedTotal = totalCardsH + Math.max(0, items.length - 1) * gap;
+  let y = startY + Math.max(0, Math.floor((maxHeight - usedTotal) / 2));
 
   const parts: string[] = [];
-  let y = startY;
+  for (const item of items) {
+    if (y + item.cardH > maxY + 10) break;
 
-  for (const sec of sections) {
-    // Measure section card height first
-    const renderedLines: { main: string[]; sub: string[]; color: string }[] = [];
-    let bodyH = 0;
-
-    for (let idx = 0; idx < sec.lines.length; idx++) {
-      const l = sec.lines[idx];
-      const main = wrapTextExact(assets, l.text, mainSize, textW);
-      const sub = l.sub ? wrapTextExact(assets, l.sub, subSize, textW) : [];
-      bodyH += main.length * mainLineH + (sub.length ? sub.length * subLineH + 2 : 0);
-      if (idx < sec.lines.length - 1) bodyH += 10;
-      renderedLines.push({ main, sub, color: l.color ?? "#ffffff" });
-    }
-
-    const cardH = 54 + bodyH + 18;
-    if (y + cardH > maxY) break;
-
-    // Card background + left accent bar
     parts.push(
-      `<rect x="${cardX}" y="${y}" width="${cardW}" height="${cardH}" rx="16" fill="#132247" fill-opacity="0.72" stroke="${sec.accent}" stroke-opacity="0.35" stroke-width="1.5" />`,
+      `<rect x="${cardX}" y="${y}" width="${cardW}" height="${item.cardH}" rx="18" fill="#132247" fill-opacity="0.78" stroke="${item.sec.accent}" stroke-opacity="0.4" stroke-width="1.5" />`,
     );
     parts.push(
-      `<rect x="${cardX}" y="${y + 12}" width="6" height="${cardH - 24}" rx="3" fill="${sec.accent}" />`,
+      `<rect x="${cardX}" y="${y + 14}" width="6" height="${item.cardH - 28}" rx="3" fill="${item.sec.accent}" />`,
     );
-
-    // Section title
     parts.push(
-      renderShapedText(assets, sec.title, textX, y + 36, titleSize, sec.accent, {
-        bold: true,
-      }),
+      renderShapedText(
+        assets,
+        item.sec.title,
+        textX,
+        y + item.titleYOffset,
+        scale.titleSize,
+        item.sec.accent,
+        { bold: true },
+      ),
     );
 
-    let ly = y + 50;
-    for (let idx = 0; idx < renderedLines.length; idx++) {
-      const rl = renderedLines[idx];
-      for (const line of rl.main) {
-        ly += mainLineH;
-        parts.push(
-          renderShapedText(assets, line, textX, ly, mainSize, rl.color, { bold: true }),
-        );
+    let ly = y + item.bodyStartOffset;
+    for (let idx = 0; idx < item.renderedLines.length; idx++) {
+      const rl = item.renderedLines[idx];
+      for (let li = 0; li < rl.main.length; li++) {
+        const line = rl.main[li];
+        ly += item.mainLineH;
+        if (li === 0 && rl.datePrefix && line.startsWith(rl.datePrefix)) {
+          const rest = line.slice(rl.datePrefix.length);
+          const prefixW = measureTextWidth(assets, rl.datePrefix, scale.mainSize);
+          parts.push(
+            renderShapedText(
+              assets,
+              rl.datePrefix,
+              textX,
+              ly,
+              scale.mainSize,
+              rl.dateColor ?? item.sec.accent,
+              { bold: true },
+            ),
+          );
+          if (rest) {
+            parts.push(
+              renderShapedText(
+                assets,
+                rest,
+                textX + prefixW,
+                ly,
+                scale.mainSize,
+                rl.color,
+                { bold: true },
+              ),
+            );
+          }
+        } else {
+          parts.push(
+            renderShapedText(assets, line, textX, ly, scale.mainSize, rl.color, { bold: true }),
+          );
+        }
       }
       for (const line of rl.sub) {
-        ly += subLineH;
+        ly += item.subLineH;
         parts.push(
-          renderShapedText(assets, line, textX, ly, subSize, "#cbd5e1", { opacity: 0.8 }),
+          renderShapedText(assets, line, textX, ly, scale.subSize, "#cbd5e1", { opacity: 0.82 }),
         );
       }
-      if (idx < renderedLines.length - 1) ly += 10;
+      if (idx < item.renderedLines.length - 1) ly += item.itemGap;
     }
 
-    y += cardH + sectionGap;
+    y += item.cardH + gap;
   }
 
   return parts.join("\n  ");
