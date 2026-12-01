@@ -15,8 +15,10 @@ import {
   ZoomOut,
 } from "lucide-react";
 import Image from "next/image";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { TransformComponent, TransformWrapper } from "react-zoom-pan-pinch";
+
+const PAGE_SIZE = 12;
 
 export default function GalleryGrid({
   images,
@@ -28,14 +30,37 @@ export default function GalleryGrid({
   emptyLabel: string;
 }) {
   const [filter, setFilter] = useState<"all" | GalleryCategory>("all");
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   const filtered = useMemo(
     () => (filter === "all" ? images : images.filter((i) => i.category === filter)),
     [filter, images],
   );
 
+  const visibleImages = useMemo(
+    () => filtered.slice(0, visibleCount),
+    [filtered, visibleCount],
+  );
+
+  const hasMore = visibleCount < filtered.length;
   const active = activeIndex !== null ? filtered[activeIndex] ?? null : null;
+
+  // Infinite scroll: load next 12 images when user scrolls near the bottom
+  useEffect(() => {
+    if (!hasMore || !sentinelRef.current) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisibleCount((prev) => Math.min(prev + PAGE_SIZE, filtered.length));
+        }
+      },
+      { rootMargin: "250px" },
+    );
+    observer.observe(sentinelRef.current);
+    return () => observer.disconnect();
+  }, [hasMore, filtered.length]);
 
   useEffect(() => {
     if (activeIndex === null) return;
@@ -80,6 +105,7 @@ export default function GalleryGrid({
         <button
           onClick={() => {
             setFilter("all");
+            setVisibleCount(PAGE_SIZE);
             setActiveIndex(null);
           }}
           className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
@@ -98,6 +124,7 @@ export default function GalleryGrid({
               key={c.id}
               onClick={() => {
                 setFilter(c.id);
+                setVisibleCount(PAGE_SIZE);
                 setActiveIndex(null);
               }}
               className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
@@ -112,9 +139,9 @@ export default function GalleryGrid({
         })}
       </div>
 
-      {/* Responsive Grid */}
+      {/* Responsive Crisp Grid */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
-        {filtered.map((img, idx) => {
+        {visibleImages.map((img, idx) => {
           const caption = titleOf(img);
           return (
             <button
@@ -127,7 +154,8 @@ export default function GalleryGrid({
                 src={img.image_url}
                 alt={caption || catLabel(img.category)}
                 fill
-                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                quality={90}
+                sizes="(max-width: 640px) 90vw, (max-width: 1024px) 45vw, 33vw"
                 className="object-cover transition duration-300 group-hover:scale-105"
               />
               <div className="absolute inset-0 bg-linear-to-t from-navy/80 via-transparent to-transparent opacity-80 transition group-hover:opacity-100" />
@@ -148,6 +176,23 @@ export default function GalleryGrid({
           );
         })}
       </div>
+
+      {/* Infinite Scroll Sentinel + Manual Fallback */}
+      {hasMore && (
+        <div ref={sentinelRef} className="flex justify-center pt-2">
+          <button
+            type="button"
+            onClick={() =>
+              setVisibleCount((prev) => Math.min(prev + PAGE_SIZE, filtered.length))
+            }
+            className="rounded-full bg-white px-6 py-2.5 text-sm font-semibold text-navy shadow-sm ring-1 ring-navy/15 hover:bg-navy/5"
+          >
+            {locale === "pa"
+              ? `ਹੋਰ ਤਸਵੀਰਾਂ ਵੇਖੋ (${filtered.length - visibleCount})`
+              : `Load More (${filtered.length - visibleCount} remaining)`}
+          </button>
+        </div>
+      )}
 
       {/* Full-Screen Zoom & Pan Lightbox */}
       {active && activeIndex !== null && (
