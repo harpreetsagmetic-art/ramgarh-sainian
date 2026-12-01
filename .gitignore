@@ -22,7 +22,9 @@
 
 # misc
 .DS_Store
+Thumbs.db
 *.pem
+.hukam-sent
 
 # debug
 npm-debug.log*
