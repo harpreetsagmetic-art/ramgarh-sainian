@@ -21,6 +21,7 @@ import { hukamDay } from "@/lib/ist";
 import { loadHukamnama } from "@/lib/hukamnama";
 import { renderHukamnamaImage } from "@/lib/hukamnama-image";
 import { sendMessages, sendPhoto } from "@/lib/telegram";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { promises as fs } from "node:fs";
@@ -45,26 +46,60 @@ function flagPath(day: string): string {
   return path.join(tmpdir(), `hukam-sent-${day}.flag`);
 }
 
+function getAdminSupabase(): SupabaseClient | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  return createClient(url, key, { auth: { persistSession: false } });
+}
+
 async function alreadySentToday(day: string): Promise<boolean> {
-  // 1. /tmp flag
+  // 1. Supabase persistent check (serverless cold-start proof)
+  const sb = getAdminSupabase();
+  if (sb) {
+    const { data } = await sb
+      .from("hukamnama_sent_log")
+      .select("day")
+      .eq("day", day)
+      .maybeSingle();
+    if (data) return true;
+  }
+
+  // 2. /tmp flag fallback
   try {
     await fs.access(flagPath(day));
-    return true; // file hai => pehle bhej diya
+    return true;
   } catch {
     // file nahi hai
   }
-  // 2. Env fallback (agar /tmp reset ho gaya — Vercel serverless mein kabhi kabhi hota hai)
+  // 3. Env fallback
   const envDates = (process.env.HUKAMNAMA_SENT_DATES ?? "")
     .split(",")
     .map((s) => s.trim());
   return envDates.includes(day);
 }
 
+// Primary-key lock: returns false if another run already claimed today
+async function claimTodayLock(day: string): Promise<boolean> {
+  const sb = getAdminSupabase();
+  if (!sb) return true;
+  const { error } = await sb.from("hukamnama_sent_log").insert({ day });
+  if (!error) return true;
+  if (error.code === "23505") return false; // duplicate key -> already sent/claimed
+  console.warn("[hukamnama-cron] supabase lock warning:", error.message);
+  return true;
+}
+
+async function releaseTodayLock(day: string): Promise<void> {
+  const sb = getAdminSupabase();
+  if (!sb) return;
+  await sb.from("hukamnama_sent_log").delete().eq("day", day);
+}
+
 async function markSentToday(day: string): Promise<void> {
   try {
     await fs.writeFile(flagPath(day), day, "utf-8");
   } catch {
-    // /tmp write fail — log karo, chalata raho
     console.warn("[hukamnama-cron] /tmp mein flag nahi likh paye");
   }
 }
@@ -175,7 +210,15 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  // 5. Send to Telegram
+  // 5. Claim lock & Send to Telegram
+  if (!force) {
+    const claimed = await claimTodayLock(today);
+    if (!claimed) {
+      console.log(`[hukamnama-cron] aaj (${today}) lock already claimed — skip`);
+      return NextResponse.json({ ok: true, status: "already_sent", date: today });
+    }
+  }
+
   try {
     // Seedha PNG buffer banao aur Telegram ko upload karo (URL fetch par depend nahi)
     const imageBuffer = await renderHukamnamaImage(h);
@@ -191,6 +234,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ ok: true, status: "sent", date: today });
   } catch (e) {
+    if (!force) await releaseTodayLock(today);
     const msg = e instanceof Error ? e.message : "pata nahi";
     console.error("[hukamnama-cron] bhejne mein dikkat:", msg);
     // Flag nahi likhte — agle retry mein phir try karega
