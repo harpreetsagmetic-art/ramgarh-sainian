@@ -41,10 +41,18 @@ type SectionLine = {
   color?: string;
 };
 
+type GridBox = {
+  label: string;
+  date: string;
+  accent: string;
+  labelColor: string;
+};
+
 type Section = {
   title: string;
   accent: string;
   lines: SectionLine[];
+  gridBoxes?: GridBox[];
 };
 
 async function collectDigestSections(todayIso: string): Promise<{
@@ -157,14 +165,21 @@ async function collectDigestSections(todayIso: string): Promise<{
     });
   }
 
-  // 4b. Next Sangrand, Puranmashi, Massia & Dasvi
-  const nextLunar = [
-    { key: "sangrand", label: "ਸੰਗਰਾਂਦ" },
-    { key: "puranmashi", label: "ਪੂਰਨਮਾਸ਼ੀ" },
-    { key: "massia", label: "ਮੱਸਿਆ" },
-    { key: "dasvi", label: "ਦਸਵੀਂ" },
-  ]
-    .map(({ key, label }) => {
+  // 4b. Next Sangrand, Puranmashi, Massia & Dasvi (2x2 color-coded boxes)
+  const lunarDefs: {
+    key: string;
+    label: string;
+    accent: string;
+    labelColor: string;
+  }[] = [
+    { key: "sangrand", label: "ਸੰਗਰਾਂਦ", accent: "#fbbf24", labelColor: "#fde68a" },
+    { key: "puranmashi", label: "ਪੂਰਨਮਾਸ਼ੀ", accent: "#38bdf8", labelColor: "#bae6fd" },
+    { key: "massia", label: "ਮੱਸਿਆ", accent: "#c084fc", labelColor: "#e9d5ff" },
+    { key: "dasvi", label: "ਦਸਵੀਂ", accent: "#34d399", labelColor: "#a7f3d0" },
+  ];
+
+  const gridBoxes: GridBox[] = lunarDefs
+    .map(({ key, label, accent, labelColor }) => {
       const item = upcomingEvents.find((u) => u.type === key);
       if (!item) return null;
       const shortDate = new Date(`${item.date}T00:00:00Z`).toLocaleDateString("pa-IN", {
@@ -172,28 +187,16 @@ async function collectDigestSections(todayIso: string): Promise<{
         month: "long",
         timeZone: "UTC",
       });
-      return `${label}: ${shortDate}`;
+      return { label, date: shortDate, accent, labelColor };
     })
-    .filter((s): s is string => Boolean(s));
+    .filter((b): b is GridBox => Boolean(b));
 
-  if (nextLunar.length) {
-    const lunarLines: Section["lines"] = [];
-    if (nextLunar.slice(0, 2).length) {
-      lunarLines.push({
-        text: nextLunar.slice(0, 2).join("   ·   "),
-        color: "#fde68a",
-      });
-    }
-    if (nextLunar.slice(2, 4).length) {
-      lunarLines.push({
-        text: nextLunar.slice(2, 4).join("   ·   "),
-        color: "#7dd3fc",
-      });
-    }
+  if (gridBoxes.length) {
     sections.push({
-      title: "ਅਗਲੀ ਸੰਗਰਾਂਦ · ਪੂਰਨਮਾਸ਼ੀ · ਮੱਸਿਆ · ਦਸਵੀਂ",
+      title: "ਅਗਲੇ ਖ਼ਾਸ ਦਿਹਾੜੇ",
       accent: "#fbbf24",
-      lines: lunarLines,
+      lines: [],
+      gridBoxes,
     });
   }
 
@@ -264,6 +267,7 @@ function drawSections(
     mainLineH: number;
     subLineH: number;
     itemGap: number;
+    boxH: number;
     renderedLines: RenderedLine[];
   };
 
@@ -277,26 +281,32 @@ function drawSections(
     const mainLineH = Math.round(s.mainSize * 1.48);
     const subLineH = Math.round(s.subSize * 1.42);
     const titleH = Math.round(s.titleSize * 1.45);
+    const boxH = Math.round(s.mainSize * 3.1);
     const items: MeasuredSection[] = [];
     let totalCardsH = 0;
 
     for (const sec of sections) {
       const renderedLines: RenderedLine[] = [];
       let bodyH = 0;
-      for (let idx = 0; idx < sec.lines.length; idx++) {
-        const l = sec.lines[idx];
-        const fullText = l.datePrefix ? `${l.datePrefix}${l.text}` : l.text;
-        const main = wrapTextExact(assets, fullText, s.mainSize, textW);
-        const sub = l.sub ? wrapTextExact(assets, l.sub, s.subSize, textW) : [];
-        bodyH += main.length * mainLineH + (sub.length ? sub.length * subLineH + 2 : 0);
-        if (idx < sec.lines.length - 1) bodyH += s.itemGap;
-        renderedLines.push({
-          datePrefix: l.datePrefix,
-          dateColor: l.dateColor,
-          main,
-          sub,
-          color: l.color ?? "#ffffff",
-        });
+      if (sec.gridBoxes?.length) {
+        const rows = Math.ceil(sec.gridBoxes.length / 2);
+        bodyH = rows * boxH + Math.max(0, rows - 1) * 14 + 6;
+      } else {
+        for (let idx = 0; idx < sec.lines.length; idx++) {
+          const l = sec.lines[idx];
+          const fullText = l.datePrefix ? `${l.datePrefix}${l.text}` : l.text;
+          const main = wrapTextExact(assets, fullText, s.mainSize, textW);
+          const sub = l.sub ? wrapTextExact(assets, l.sub, s.subSize, textW) : [];
+          bodyH += main.length * mainLineH + (sub.length ? sub.length * subLineH + 2 : 0);
+          if (idx < sec.lines.length - 1) bodyH += s.itemGap;
+          renderedLines.push({
+            datePrefix: l.datePrefix,
+            dateColor: l.dateColor,
+            main,
+            sub,
+            color: l.color ?? "#ffffff",
+          });
+        }
       }
       const cardH = s.padTop + titleH + 8 + bodyH + s.padBot;
       totalCardsH += cardH;
@@ -308,6 +318,7 @@ function drawSections(
         mainLineH,
         subLineH,
         itemGap: s.itemGap,
+        boxH,
         renderedLines,
       });
     }
@@ -354,51 +365,96 @@ function drawSections(
     );
 
     let ly = y + item.bodyStartOffset;
-    for (let idx = 0; idx < item.renderedLines.length; idx++) {
-      const rl = item.renderedLines[idx];
-      for (let li = 0; li < rl.main.length; li++) {
-        const line = rl.main[li];
-        ly += item.mainLineH;
-        if (li === 0 && rl.datePrefix && line.startsWith(rl.datePrefix)) {
-          const rest = line.slice(rl.datePrefix.length);
-          const prefixW = measureTextWidth(assets, rl.datePrefix, scale.mainSize);
-          parts.push(
-            renderShapedText(
-              assets,
-              rl.datePrefix,
-              textX,
-              ly,
-              scale.mainSize,
-              rl.dateColor ?? item.sec.accent,
-              { bold: true },
-            ),
-          );
-          if (rest) {
+    if (item.sec.gridBoxes?.length) {
+      const colGap = 18;
+      const rowGap = 14;
+      const colW = Math.floor((textW - colGap) / 2);
+      const labelSize = Math.max(16, scale.mainSize - 4);
+      const dateSize = Math.max(20, scale.mainSize + 2);
+      const boxTopStart = ly + 6;
+
+      item.sec.gridBoxes.forEach((box, bi) => {
+        const col = bi % 2;
+        const row = Math.floor(bi / 2);
+        const bx = textX + col * (colW + colGap);
+        const by = boxTopStart + row * (item.boxH + rowGap);
+
+        parts.push(
+          `<rect x="${bx}" y="${by}" width="${colW}" height="${item.boxH}" rx="14" fill="#0b152b" fill-opacity="0.92" stroke="${box.accent}" stroke-opacity="0.6" stroke-width="1.5" />`,
+        );
+        parts.push(
+          `<rect x="${bx}" y="${by + 10}" width="5" height="${item.boxH - 20}" rx="2.5" fill="${box.accent}" />`,
+        );
+        parts.push(
+          renderShapedText(
+            assets,
+            box.label,
+            bx + 20,
+            by + Math.round(item.boxH * 0.42),
+            labelSize,
+            box.labelColor,
+            { bold: true },
+          ),
+        );
+        parts.push(
+          renderShapedText(
+            assets,
+            box.date,
+            bx + 20,
+            by + Math.round(item.boxH * 0.8),
+            dateSize,
+            "#ffffff",
+            { bold: true },
+          ),
+        );
+      });
+    } else {
+      for (let idx = 0; idx < item.renderedLines.length; idx++) {
+        const rl = item.renderedLines[idx];
+        for (let li = 0; li < rl.main.length; li++) {
+          const line = rl.main[li];
+          ly += item.mainLineH;
+          if (li === 0 && rl.datePrefix && line.startsWith(rl.datePrefix)) {
+            const rest = line.slice(rl.datePrefix.length);
+            const prefixW = measureTextWidth(assets, rl.datePrefix, scale.mainSize);
             parts.push(
               renderShapedText(
                 assets,
-                rest,
-                textX + prefixW,
+                rl.datePrefix,
+                textX,
                 ly,
                 scale.mainSize,
-                rl.color,
+                rl.dateColor ?? item.sec.accent,
                 { bold: true },
               ),
             );
+            if (rest) {
+              parts.push(
+                renderShapedText(
+                  assets,
+                  rest,
+                  textX + prefixW,
+                  ly,
+                  scale.mainSize,
+                  rl.color,
+                  { bold: true },
+                ),
+              );
+            }
+          } else {
+            parts.push(
+              renderShapedText(assets, line, textX, ly, scale.mainSize, rl.color, { bold: true }),
+            );
           }
-        } else {
+        }
+        for (const line of rl.sub) {
+          ly += item.subLineH;
           parts.push(
-            renderShapedText(assets, line, textX, ly, scale.mainSize, rl.color, { bold: true }),
+            renderShapedText(assets, line, textX, ly, scale.subSize, "#cbd5e1", { opacity: 0.82 }),
           );
         }
+        if (idx < item.renderedLines.length - 1) ly += item.itemGap;
       }
-      for (const line of rl.sub) {
-        ly += item.subLineH;
-        parts.push(
-          renderShapedText(assets, line, textX, ly, scale.subSize, "#cbd5e1", { opacity: 0.82 }),
-        );
-      }
-      if (idx < item.renderedLines.length - 1) ly += item.itemGap;
     }
 
     y += item.cardH + gap;
