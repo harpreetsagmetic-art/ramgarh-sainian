@@ -1,7 +1,7 @@
 import { geo } from "@/lib/content";
 import { istDate, toItems, type CalItem, type Kind } from "@/lib/gurpurab";
 import { guruNote } from "@/lib/gurus";
-import { getDay } from "@/lib/jantri";
+import { getDay, getUpcoming } from "@/lib/jantri";
 import {
   DOMAIN,
   getSvgAssets,
@@ -53,12 +53,13 @@ async function collectDigestSections(todayIso: string): Promise<{
   sections: Section[];
 }> {
   const tomorrowIso = addDays(todayIso, 1);
-  const [d0, d1, upcomingDays, weather] = await Promise.all([
+  const [d0, d1, upcomingDays, upcomingEvents, weather] = await Promise.all([
     getDay(todayIso),
     getDay(tomorrowIso),
     Promise.all(
       Array.from({ length: 14 }, (_, i) => getDay(addDays(todayIso, i + 1))),
     ),
+    getUpcoming(35),
     getWeather(geo.lat, geo.lon).catch(() => null),
   ]);
 
@@ -153,6 +154,46 @@ async function collectDigestSections(todayIso: string): Promise<{
       title: "ਆਉਣ ਵਾਲੇ ਦਿਹਾੜੇ ਤੇ ਇਤਿਹਾਸ",
       accent: "#c084fc",
       lines: upcomingLines,
+    });
+  }
+
+  // 4b. Next Sangrand, Puranmashi, Massia & Dasvi
+  const nextLunar = [
+    { key: "sangrand", label: "ਸੰਗਰਾਂਦ" },
+    { key: "puranmashi", label: "ਪੂਰਨਮਾਸ਼ੀ" },
+    { key: "massia", label: "ਮੱਸਿਆ" },
+    { key: "dasvi", label: "ਦਸਵੀਂ" },
+  ]
+    .map(({ key, label }) => {
+      const item = upcomingEvents.find((u) => u.type === key);
+      if (!item) return null;
+      const shortDate = new Date(`${item.date}T00:00:00Z`).toLocaleDateString("pa-IN", {
+        day: "numeric",
+        month: "long",
+        timeZone: "UTC",
+      });
+      return `${label}: ${shortDate}`;
+    })
+    .filter((s): s is string => Boolean(s));
+
+  if (nextLunar.length) {
+    const lunarLines: Section["lines"] = [];
+    if (nextLunar.slice(0, 2).length) {
+      lunarLines.push({
+        text: nextLunar.slice(0, 2).join("   ·   "),
+        color: "#fde68a",
+      });
+    }
+    if (nextLunar.slice(2, 4).length) {
+      lunarLines.push({
+        text: nextLunar.slice(2, 4).join("   ·   "),
+        color: "#7dd3fc",
+      });
+    }
+    sections.push({
+      title: "ਅਗਲੀ ਸੰਗਰਾਂਦ · ਪੂਰਨਮਾਸ਼ੀ · ਮੱਸਿਆ · ਦਸਵੀਂ",
+      accent: "#fbbf24",
+      lines: lunarLines,
     });
   }
 
