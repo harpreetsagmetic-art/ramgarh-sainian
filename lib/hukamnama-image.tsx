@@ -90,8 +90,9 @@ export async function renderHukamnamaImage(d: Hukamnama): Promise<Buffer> {
     for (const line of b.gLines) {
       y += layout.gLineH;
       if (y <= bodyBottom) {
+        // Website home page (HukamnamaCard) style: Gurmukhi in Gold (#ffc000)
         verseSvgParts.push(
-          renderShapedText(assets, line, 96, y, layout.gSize, "#ffffff", { bold: true }),
+          renderShapedText(assets, line, 96, y, layout.gSize, "#ffc000", { bold: true }),
         );
       }
     }
@@ -100,8 +101,9 @@ export async function renderHukamnamaImage(d: Hukamnama): Promise<Buffer> {
       for (const line of b.mLines) {
         y += layout.mLineH;
         if (y <= bodyBottom) {
+          // Website home page (HukamnamaCard) style: Punjabi arth in White (#ffffff, 0.92)
           verseSvgParts.push(
-            renderShapedText(assets, line, 96, y, layout.mSize, "#e8ce82", { opacity: 0.92 }),
+            renderShapedText(assets, line, 96, y, layout.mSize, "#ffffff", { opacity: 0.92 }),
           );
         }
       }
@@ -113,39 +115,34 @@ export async function renderHukamnamaImage(d: Hukamnama): Promise<Buffer> {
 
   const logoElement = assets.logoUri
     ? `<image href="${assets.logoUri}" x="92" y="82" width="220" height="62" preserveAspectRatio="xMinYMid meet" />`
-    : renderShapedText(assets, "ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ", 92, 122, 28, "#c8a951", { bold: true });
+    : renderShapedText(assets, "ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ", 92, 122, 28, "#ffc000", { bold: true });
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0.4" y2="1">
-      <stop offset="0%" stop-color="#0b152b" />
-      <stop offset="50%" stop-color="#1D2951" />
-      <stop offset="100%" stop-color="#0d1a38" />
-    </linearGradient>
     <linearGradient id="divider" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#c8a951" stop-opacity="0" />
-      <stop offset="50%" stop-color="#c8a951" stop-opacity="1" />
-      <stop offset="100%" stop-color="#c8a951" stop-opacity="0" />
+      <stop offset="0%" stop-color="#ffc000" stop-opacity="0" />
+      <stop offset="50%" stop-color="#ffc000" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#ffc000" stop-opacity="0" />
     </linearGradient>
   </defs>
 
-  <rect width="${W}" height="${H}" fill="url(#bg)" />
-  <rect x="44" y="44" width="992" height="1832" rx="28" fill="#0d1830" fill-opacity="0.45" stroke="#c8a951" stroke-opacity="0.45" stroke-width="2" />
+  <rect width="${W}" height="${H}" fill="#1d2951" />
+  <rect x="44" y="44" width="992" height="1832" rx="28" fill="#172244" stroke="#ffc000" stroke-opacity="0.4" stroke-width="2" />
 
   ${logoElement}
-  ${renderShapedText(assets, DOMAIN, 988, 120, 22, "#c8a951", { anchor: "end" })}
+  ${renderShapedText(assets, DOMAIN, 988, 120, 22, "#ffc000", { anchor: "end" })}
 
-  ${renderShapedText(assets, "ੴ ਅੱਜ ਦਾ ਹੁਕਮਨਾਮਾ", 540, 218, 48, "#c8a951", { anchor: "middle", bold: true })}
-  ${renderShapedText(assets, "ਸ੍ਰੀ ਅੰਮ੍ਰਿਤਸਰ ਸਾਹਿਬ", 540, 266, 25, "#ffffff", { anchor: "middle", opacity: 0.92 })}
-  ${renderShapedText(assets, `${pageInfo} · ${paDate(d.date)}`, 540, 306, 20, "#c8a951", { anchor: "middle", opacity: 0.92 })}
+  ${renderShapedText(assets, "ੴ ਅੱਜ ਦਾ ਹੁਕਮਨਾਮਾ", 540, 218, 48, "#ffc000", { anchor: "middle", bold: true })}
+  ${renderShapedText(assets, "ਸ੍ਰੀ ਅੰਮ੍ਰਿਤਸਰ ਸਾਹਿਬ", 540, 266, 25, "#ffffff", { anchor: "middle", opacity: 0.85 })}
+  ${renderShapedText(assets, `${pageInfo} · ${paDate(d.date)}`, 540, 306, 20, "#ffffff", { anchor: "middle", opacity: 0.72 })}
 
   <rect x="96" y="338" width="888" height="2" fill="url(#divider)" />
 
   ${verseSvgParts.join("\n  ")}
 
-  <line x1="96" y1="1790" x2="984" y2="1790" stroke="#c8a951" stroke-opacity="0.35" stroke-width="1" />
-  ${renderShapedText(assets, "ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ (ਸੈਣੀ ਮਾਜਰਾ) · BaniDB", 96, 1834, 19, "#ffffff", { opacity: 0.75 })}
-  ${renderShapedText(assets, `${DOMAIN}/pa`, 984, 1834, 19, "#c8a951", { anchor: "end", bold: true })}
+  <line x1="96" y1="1790" x2="984" y2="1790" stroke="#ffc000" stroke-opacity="0.35" stroke-width="1" />
+  ${renderShapedText(assets, "ਰਾਮਗੜ੍ਹ ਸੈਣੀਆਂ (ਸੈਣੀ ਮਾਜਰਾ) · BaniDB", 96, 1834, 19, "#ffffff", { opacity: 0.72 })}
+  ${renderShapedText(assets, `${DOMAIN}/pa`, 984, 1834, 19, "#ffc000", { anchor: "end", bold: true })}
 </svg>`;
 
   return renderSvgToPng(svg, W);

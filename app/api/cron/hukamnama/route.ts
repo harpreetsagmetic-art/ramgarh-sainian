@@ -79,15 +79,21 @@ async function alreadySentToday(day: string): Promise<boolean> {
   return envDates.includes(day);
 }
 
-// Primary-key lock: returns false if another run already claimed today
-async function claimTodayLock(day: string): Promise<boolean> {
+// Primary-key lock: returns { status: "claimed" | "already_sent" | "error", error?: string }
+async function claimTodayLock(
+  day: string,
+): Promise<{ status: "claimed" | "already_sent" | "error"; error?: string }> {
   const sb = getAdminSupabase();
-  if (!sb) return true;
+  if (!sb) {
+    return {
+      status: "error",
+      error: "SUPABASE_SERVICE_ROLE_KEY missing on server — refusing to send without persistent lock",
+    };
+  }
   const { error } = await sb.from("hukamnama_sent_log").insert({ day });
-  if (!error) return true;
-  if (error.code === "23505") return false; // duplicate key -> already sent/claimed
-  console.warn("[hukamnama-cron] supabase lock warning:", error.message);
-  return true;
+  if (!error) return { status: "claimed" };
+  if (error.code === "23505") return { status: "already_sent" };
+  return { status: "error", error: `hukamnama_sent_log insert failed: ${error.message}` };
 }
 
 async function releaseTodayLock(day: string): Promise<void> {
@@ -210,12 +216,16 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  // 5. Claim lock & Send to Telegram
+  // 5. Claim lock & Send to Telegram (strict lock when !force)
   if (!force) {
-    const claimed = await claimTodayLock(today);
-    if (!claimed) {
+    const lock = await claimTodayLock(today);
+    if (lock.status === "already_sent") {
       console.log(`[hukamnama-cron] aaj (${today}) lock already claimed — skip`);
       return NextResponse.json({ ok: true, status: "already_sent", date: today });
+    }
+    if (lock.status === "error") {
+      console.error(`[hukamnama-cron] ${lock.error}`);
+      return NextResponse.json({ ok: false, error: lock.error }, { status: 500 });
     }
   }
 
