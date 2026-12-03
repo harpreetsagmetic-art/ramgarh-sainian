@@ -138,25 +138,59 @@ function buildCaption(pageNo: number, raagPa: string, writer: string, date: stri
   ].join("\n");
 }
 
-function buildTextMessage(pageNo: number, raagPa: string, writer: string, date: string, verses: { gurmukhi: string; punjabi?: string }[]): string {
+function buildTextMessages(
+  pageNo: number,
+  raagPa: string,
+  writer: string,
+  date: string,
+  verses: { gurmukhi: string; punjabi?: string }[],
+): string[] {
   const pageInfo = [`ਅੰਗ ${pageNo}`, raagPa, writer].filter(Boolean).join(" · ");
   const head = [
     `🙏 *ਅੱਜ ਦਾ ਹੁਕਮਨਾਮਾ*`,
-    `ਸ੍ਰੀ ਹਰਿਮੰਦਰ ਸਾਹਿਬ, ਅੰਮ੍ਰਿਤਸਰ`,
+    `ਸ੍ਰੀ ਅੰਮ੍ਰਿਤਸਰ ਸਾਹਿਬ`,
     `📖 ${pageInfo}`,
     `📅 ${paDate(date)}`,
   ].join("\n");
-
-  const body = verses
-    .map((v) => {
-      const lines = [v.gurmukhi];
-      if (v.punjabi) lines.push(`_${v.punjabi.replace(/[*_~`]/g, "")}_`);
-      return lines.join("\n");
-    })
-    .join("\n\n");
-
   const foot = `🙏 _ਸਤਿਕਾਰ ਸਹਿਤ ਪੜ੍ਹੋ ਜੀ_ · ਸਰੋਤ: BaniDB`;
-  return [head, body, foot].join("\n\n");
+
+  const formatBody = (withMeaning: boolean) =>
+    verses
+      .map((v) => {
+        const lines = [v.gurmukhi];
+        if (withMeaning && v.punjabi) lines.push(`_${v.punjabi.replace(/[*_~`]/g, "")}_`);
+        return lines.join("\n");
+      })
+      .join("\n\n");
+
+  // 1. Try single message with Punjabi meanings (under 4000 chars)
+  const full = [head, formatBody(true), foot].join("\n\n");
+  if (full.length <= 4000) return [full];
+
+  // 2. Try single message Gurmukhi-only (under 4000 chars)
+  const gurmukhiOnly = [head, formatBody(false), foot].join("\n\n");
+  if (gurmukhiOnly.length <= 4000) return [gurmukhiOnly];
+
+  // 3. Very long Shabads: split cleanly at verse boundaries under 3900 chars
+  const chunks: string[] = [];
+  let cur = head;
+  for (const v of verses) {
+    const block = v.punjabi
+      ? `${v.gurmukhi}\n_${v.punjabi.replace(/[*_~`]/g, "")}_`
+      : v.gurmukhi;
+    if ((cur + "\n\n" + block).length > 3800) {
+      chunks.push(cur);
+      cur = block;
+    } else {
+      cur += "\n\n" + block;
+    }
+  }
+  if ((cur + "\n\n" + foot).length <= 4000) {
+    chunks.push(cur + "\n\n" + foot);
+  } else {
+    chunks.push(cur, foot);
+  }
+  return chunks;
 }
 
 // ─── Main handler ─────────────────────────────────────────────────────────────
@@ -203,7 +237,7 @@ export async function GET(req: NextRequest) {
   const h = result.data;
   const imageUrl = `${SITE}/api/hukamnama-image`;
   const caption = buildCaption(h.pageNo, h.raag.pa, h.writer, h.date);
-  const textMsg = buildTextMessage(h.pageNo, h.raag.pa, h.writer, h.date, h.verses);
+  const textMsgs = buildTextMessages(h.pageNo, h.raag.pa, h.writer, h.date, h.verses);
 
   if (dry) {
     return NextResponse.json({
@@ -211,7 +245,8 @@ export async function GET(req: NextRequest) {
       date: today,
       imageUrl,
       captionLength: caption.length,
-      textLength: textMsg.length,
+      textCount: textMsgs.length,
+      textLengths: textMsgs.map((m) => m.length),
       caption,
     });
   }
@@ -229,25 +264,27 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  let photoDelivered = false;
   try {
     // Seedha PNG buffer banao aur Telegram ko upload karo (URL fetch par depend nahi)
     const imageBuffer = await renderHukamnamaImage(h);
     await sendPhoto(imageBuffer, caption);
+    photoDelivered = true;
     console.log(`[hukamnama-cron] Photo bheji (${today}, ${imageBuffer.byteLength} bytes)`);
 
-    // Phir poora Hukamnama text (copy karne ke liye)
-    await sendMessages([textMsg]);
-    console.log(`[hukamnama-cron] Text message bhi bheja (${today})`);
+    // Phir poora Hukamnama text (4000 char limit ke andar)
+    await sendMessages(textMsgs);
+    console.log(`[hukamnama-cron] ${textMsgs.length} text message bheje (${today})`);
 
     // 6. Mark as sent — dubara nahi chalega aaj
     await markSentToday(today);
 
     return NextResponse.json({ ok: true, status: "sent", date: today });
   } catch (e) {
-    if (!force) await releaseTodayLock(today);
+    // Photo ja chuki ho to lock MAT hatao — warna repeat photo jayegi
+    if (!force && !photoDelivered) await releaseTodayLock(today);
     const msg = e instanceof Error ? e.message : "pata nahi";
     console.error("[hukamnama-cron] bhejne mein dikkat:", msg);
-    // Flag nahi likhte — agle retry mein phir try karega
-    return NextResponse.json({ ok: false, error: msg }, { status: 502 });
+    return NextResponse.json({ ok: false, photoDelivered, error: msg }, { status: 502 });
   }
 }
